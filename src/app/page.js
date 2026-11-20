@@ -26,40 +26,40 @@ export default async function HomePage() {
   return (
     <div className="min-h-screen bg-gradient-to-b from-[#E4EFFB] via-[#EBF3FC] to-[#F3F7FD] text-[#0A2540] flex flex-col font-sans selection:bg-blue-100 selection:text-[#0C3273]">
       {/* ============================================================ */}
-      {/* 1. TOP HEADER / NAVBAR (EXACT REPLICA OF REFERENCE MOCKUP)   */}
+      {/* 1. FIXED TOP NAVBAR (STICKY / FIXED OVER SKY WITH FROSTED GLASS) */}
       {/* ============================================================ */}
-      <header className="relative z-40 pt-4 px-4 sm:px-6 lg:px-8">
+      <header className="fixed top-0 left-0 right-0 z-50 bg-[#E2EDFA]/70 backdrop-blur-md border-b border-white/60 shadow-[0_4px_20px_rgba(12,50,115,0.03)] py-2.5 px-4 sm:px-6 lg:px-8 transition-all">
         <div className="max-w-[1240px] mx-auto flex items-center justify-between gap-3">
           {/* Left Brand: Ashoka Lion Capital + RTI Intelligence */}
-          <div className="flex items-center gap-3.5 shrink-0">
-            <Link href="/" className="flex items-center gap-3 group">
-              <div className="relative w-9 h-11 shrink-0 flex items-center justify-center">
+          <div className="flex items-center gap-3 shrink-0">
+            <Link href="/" className="flex items-center gap-2.5 group">
+              <div className="relative w-8 h-10 shrink-0 flex items-center justify-center">
                 <Image
                   src="/images/landing/emblem.png"
                   alt="National Emblem of India"
-                  width={34}
-                  height={42}
+                  width={32}
+                  height={40}
                   className="object-contain"
                   priority
                 />
               </div>
               <div className="flex flex-col">
-                <span className="text-[19px] font-extrabold tracking-tight text-[#08214D] leading-tight">
+                <span className="text-[18px] font-extrabold tracking-tight text-[#08214D] leading-tight">
                   RTI Intelligence
                 </span>
-                <span className="text-[10px] font-medium text-[#1E3A60] tracking-wide">
+                <span className="text-[10px] font-medium text-[#334A6A] tracking-normal">
                   Right to Information &bull; Made Smarter
                 </span>
               </div>
             </Link>
-            <div className="hidden sm:block h-7 w-[1.5px] bg-[#9BB7DA] mx-1" />
+            <div className="hidden sm:block h-6 w-[1.5px] bg-[#9BB7DA] mx-1" />
           </div>
 
           {/* Center + Right Navigation Pill Capsule (Combined exact pill container) */}
-          <nav className="hidden lg:flex items-center bg-white/45 backdrop-blur-md border border-white/70 shadow-[0_4px_20px_rgba(12,50,115,0.05)] rounded-full px-2 py-1.5 gap-1">
+          <nav className="hidden lg:flex items-center bg-white/55 backdrop-blur-md border border-white/80 shadow-[0_4px_20px_rgba(12,50,115,0.05)] rounded-full px-2 py-1.5 gap-0.5">
             <Link
               href="/"
-              className="px-5 py-1.5 rounded-full bg-[#0C3273] text-white text-[13px] font-semibold shadow-xs transition-all"
+              className="px-4 py-1.5 rounded-full bg-[#0C3273] text-white text-[13px] font-semibold shadow-xs transition-all"
             >
               Home
             </Link>
@@ -95,14 +95,15 @@ export default async function HomePage() {
             </Link>
 
             {/* Right inside capsule: Theme Toggle + Divider + Login */}
-            <div className="flex items-center gap-2 pl-3 ml-2 border-l border-slate-300/60">
+            <div className="flex items-center gap-1.5 pl-2 ml-1 border-l border-slate-300/60">
               <button
                 type="button"
                 aria-label="Toggle theme"
-                className="w-8 h-8 rounded-full flex items-center justify-center text-[#1A3358] hover:text-[#0C3273] hover:bg-white/60 transition-colors"
+                className="w-7 h-7 rounded-full flex items-center justify-center text-[#1A3358] hover:text-[#0C3273] hover:bg-white/60 transition-colors"
               >
-                <Sun className="w-4 h-4 stroke-[1.8]" />
+                <Sun className="w-3.5 h-3.5 stroke-[1.8]" />
               </button>
+              <div className="h-4 w-[1px] bg-slate-300/70 mx-0.5" />
 
               {session?.user ? (
                 <Link
@@ -145,9 +146,9 @@ export default async function HomePage() {
       </header>
 
       {/* ============================================================ */}
-      {/* 2. HERO SECTION WITH FULL PARLIAMENT ARTWORK BACKDROP        */}
+      {/* 2. HERO WRAPPER WITH FULL SKY & PARLIAMENT BACKDROP          */}
       {/* ============================================================ */}
-      <section className="relative overflow-hidden pt-8 pb-20 sm:pt-10 sm:pb-28">
+      <div className="relative overflow-hidden w-full pt-16 sm:pt-20">
         {/* Full Parliament + Sky + Chakra + Wave backdrop */}
         <div className="absolute inset-0 w-full h-full pointer-events-none select-none">
           <Image
@@ -156,54 +157,55 @@ export default async function HomePage() {
             fill
             priority
             sizes="100vw"
-            className="object-cover object-bottom"
+            className="object-cover object-right-bottom"
           />
-          {/* Subtle left daylight overlay for text legibility matching reference */}
-          <div className="absolute inset-0 bg-gradient-to-r from-[#E7EFFB]/85 via-[#EDF4FC]/45 to-transparent w-full sm:w-[58%]" />
         </div>
 
-        <div className="relative max-w-[1240px] mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="max-w-[540px] space-y-4 pt-4 sm:pt-6">
-            {/* Pill Badge */}
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#DCEAF8]/90 border border-[#BBD5F3] text-[11px] font-semibold text-[#144896] shadow-2xs">
-              <ShieldCheck className="w-3.5 h-3.5 text-[#144896]" />
-              <span>Transparent India, Empowered Citizens</span>
-            </div>
+        {/* ============================================================ */}
+        {/* HERO CONTENT SECTION                                         */}
+        {/* ============================================================ */}
+        <section className="relative pt-6 pb-20 sm:pt-8 sm:pb-28">
+          <div className="relative max-w-[1240px] mx-auto px-4 sm:px-6 lg:px-8">
+            <div className="max-w-[540px] space-y-3.5 pt-2 sm:pt-4">
+              {/* Pill Badge */}
+              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#DCEAF8]/90 border border-[#BBD5F3] text-[11px] font-semibold text-[#144896] shadow-2xs">
+                <ShieldCheck className="w-3.5 h-3.5 text-[#144896]" />
+                <span>Transparent India, Empowered Citizens</span>
+              </div>
 
-            {/* Main Headline */}
-            <h1 className="text-[44px] sm:text-[54px] lg:text-[62px] font-black tracking-tight leading-[1.05] text-[#0A1C3E]">
-              RTI <span className="text-[#0D50B8]">Intelligence</span>
-            </h1>
+              {/* Main Headline */}
+              <h1 className="text-[44px] sm:text-[52px] lg:text-[58px] font-black tracking-tight leading-[1.06] text-[#0A1C3E]">
+                RTI <span className="text-[#0D50B8]">Intelligence</span>
+              </h1>
 
-            {/* Subheadline */}
-            <p className="text-[15px] sm:text-[17px] text-[#334A6A] font-normal leading-relaxed max-w-[480px]">
-              File RTI, Track Your Application and Get AI-Powered Assistance &mdash; All in One Place.
-            </p>
+              {/* Subheadline */}
+              <p className="text-[14.5px] sm:text-[16px] text-[#334A6A] font-normal leading-relaxed max-w-[460px]">
+                File RTI, Track Your Application and Get AI-Powered Assistance &mdash; All in One Place.
+              </p>
 
-            {/* Call To Action Buttons */}
-            <div className="flex flex-wrap items-center gap-3 pt-2">
-              <Link
-                href="/citizen/submit"
-                className="inline-flex items-center gap-2 px-6 py-3 rounded-full bg-[#0A3F99] hover:bg-[#08347E] text-white font-semibold text-[14px] shadow-[0_6px_20px_rgba(10,63,153,0.28)] hover:-translate-y-0.5 active:translate-y-0 transition-all"
-              >
-                <Send className="w-3.5 h-3.5 rotate-45 -mt-0.5" />
-                <span>Start Filing RTI</span>
-                <ArrowRight className="w-3.5 h-3.5" />
-              </Link>
+              {/* Call To Action Buttons */}
+              <div className="flex flex-wrap items-center gap-3 pt-2">
+                <Link
+                  href="/citizen/submit"
+                  className="inline-flex items-center gap-2 px-6 py-2.5 rounded-full bg-[#0A3F99] hover:bg-[#08347E] text-white font-semibold text-[13.5px] shadow-[0_6px_20px_rgba(10,63,153,0.28)] hover:-translate-y-0.5 active:translate-y-0 transition-all"
+                >
+                  <Send className="w-3.5 h-3.5 rotate-45 -mt-0.5" />
+                  <span>Start Filing RTI</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </Link>
 
-              <a
-                href="#how-it-works"
-                className="inline-flex items-center gap-2 px-5 py-3 rounded-full bg-white/85 hover:bg-white text-[#0A2540] font-semibold text-[14px] border border-[#CBDDF2] shadow-xs hover:-translate-y-0.5 active:translate-y-0 transition-all"
-              >
-                <PlayCircle className="w-[18px] h-[18px] text-[#0A2540]" />
-                <span>Watch Demo</span>
-              </a>
+                <a
+                  href="#how-it-works"
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-white/85 hover:bg-white text-[#0A2540] font-semibold text-[13.5px] border border-[#CBDDF2] shadow-xs hover:-translate-y-0.5 active:translate-y-0 transition-all"
+                >
+                  <PlayCircle className="w-[17px] h-[17px] text-[#0A2540]" />
+                  <span>Watch Demo</span>
+                </a>
+              </div>
             </div>
           </div>
-        </div>
-
-        {/* Smooth natural wave is built into the full artwork */}
-      </section>
+        </section>
+      </div>
 
       {/* ============================================================ */}
       {/* 3. 4 FLOATING 3D FEATURE CARDS                               */}
@@ -437,12 +439,12 @@ export default async function HomePage() {
             </div>
 
             {/* Scales of Justice Graphic on the right */}
-            <div className="hidden sm:block absolute right-0 bottom-0 w-[140px] h-[120px] pointer-events-none select-none">
+            <div className="hidden sm:block absolute right-0 bottom-0 w-[158px] h-[118px] pointer-events-none select-none">
               <Image
                 src="/images/landing/scales-justice.png"
                 alt="Scales of Justice"
                 fill
-                sizes="140px"
+                sizes="158px"
                 className="object-contain object-right-bottom"
               />
             </div>
