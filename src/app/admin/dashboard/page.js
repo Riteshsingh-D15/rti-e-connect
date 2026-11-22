@@ -1,4 +1,5 @@
 import Link from "next/link";
+import Image from "next/image";
 import {
   Activity,
   AlertTriangle,
@@ -76,8 +77,18 @@ export default async function AdminDashboardPage() {
       userRole="ADMINISTRATOR"
     >
       {/* Top Admin Command Header */}
-      <div className="hero-3d-banner-navy surface-3d-lg flex flex-wrap items-center justify-between gap-4 rounded-2xl p-6 text-white">
-        <div>
+      <div className="relative isolate min-h-[175px] overflow-hidden rounded-2xl border border-white/70 bg-[#17345A] p-6 text-white shadow-[0_14px_35px_-18px_rgba(16,42,67,0.35)]">
+        <Image
+          src="/images/landing/parliament-hero.png"
+          alt=""
+          fill
+          priority
+          sizes="(max-width: 1024px) 100vw, 75vw"
+          className="-z-20 object-cover object-right"
+        />
+        <div className="absolute inset-0 -z-10 bg-gradient-to-r from-[#102A43]/95 via-[#102A43]/72 to-[#102A43]/10" />
+        <div className="relative z-10 flex h-full min-h-[127px] flex-wrap items-end justify-between gap-4">
+        <div className="drop-shadow-sm">
           <div className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#F59E0B]">
             <ShieldCheck className="w-4 h-4" /> System Administration &amp; Compliance
           </div>
@@ -106,6 +117,7 @@ export default async function AdminDashboardPage() {
               <Settings className="mr-1.5 h-4 w-4" /> AI &amp; SLA Config
             </Button>
           </Link>
+        </div>
         </div>
       </div>
 

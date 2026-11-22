@@ -24,12 +24,19 @@ export default async function HomePage() {
     : "/login";
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-[#E4EFFB] via-[#EBF3FC] to-[#F3F7FD] text-[#0A2540] flex flex-col font-sans selection:bg-blue-100 selection:text-[#0C3273]">
+    <div
+      className="min-h-screen text-[#0A2540] flex flex-col font-sans selection:bg-blue-100 selection:text-[#0C3273] bg-cover bg-center bg-no-repeat"
+      style={{
+        backgroundImage:
+          'url("/images/landing/how-it-works-background.png")',
+        backgroundAttachment: "fixed",
+      }}
+    >
       {/* ============================================================ */}
       {/* 1. FIXED TOP NAVBAR (STICKY / FIXED OVER SKY WITH FROSTED GLASS) */}
       {/* ============================================================ */}
       <header className="fixed top-0 left-0 right-0 z-50 bg-[#E2EDFA]/70 backdrop-blur-md border-b border-white/60 shadow-[0_4px_20px_rgba(12,50,115,0.03)] py-2.5 px-4 sm:px-6 lg:px-8 transition-all">
-        <div className="max-w-[1240px] mx-auto flex items-center justify-between gap-3">
+        <div className="max-w-[1285px] mx-auto flex items-center justify-between gap-3">
           {/* Left Brand: Ashoka Lion Capital + RTI Intelligence */}
           <div className="flex items-center gap-3 shrink-0">
             <Link href="/" className="flex items-center gap-2.5 group">
@@ -165,7 +172,7 @@ export default async function HomePage() {
         {/* HERO CONTENT SECTION                                         */}
         {/* ============================================================ */}
         <section className="relative pt-6 pb-20 sm:pt-8 sm:pb-28">
-          <div className="relative max-w-[1240px] mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="relative max-w-[1285px] mx-auto px-4 sm:px-6 lg:px-0">
             <div className="max-w-[540px] space-y-3.5 pt-2 sm:pt-4">
               {/* Pill Badge */}
               <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#DCEAF8]/90 border border-[#BBD5F3] text-[11px] font-semibold text-[#144896] shadow-2xs">
@@ -210,7 +217,7 @@ export default async function HomePage() {
       {/* ============================================================ */}
       {/* 3. 4 FLOATING 3D FEATURE CARDS                               */}
       {/* ============================================================ */}
-      <section className="relative z-20 -mt-8 sm:-mt-12 max-w-[1240px] mx-auto px-4 sm:px-6 lg:px-8 w-full">
+      <section className="relative z-20 -mt-8 sm:-mt-12 max-w-[1285px] mx-auto px-4 sm:px-6 lg:px-0 w-full">
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
           {/* Card 1: AI RTI Assistant */}
           <Link
@@ -325,10 +332,10 @@ export default async function HomePage() {
       {/* ============================================================ */}
       {/* 4. DUAL PANELS: "OUR IMPACT" & "HOW IT WORKS?"               */}
       {/* ============================================================ */}
-      <section className="max-w-[1240px] mx-auto px-4 sm:px-6 lg:px-8 mt-5 w-full">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5">
+      <section className="max-w-[1285px] mx-auto px-4 sm:px-6 lg:px-0 mt-5 w-full">
+        <div className="grid grid-cols-1 lg:grid-cols-[37%_63%] gap-4 sm:gap-5">
           {/* Left Panel: Our Impact (5 cols) */}
-          <div className="lg:col-span-5 bg-white rounded-[22px] p-5 sm:p-6 border border-white/80 shadow-[0_10px_30px_rgba(12,50,115,0.06)] flex flex-col justify-between">
+          <div className="bg-white rounded-[22px] p-5 sm:p-6 border border-white/80 shadow-[0_10px_30px_rgba(12,50,115,0.06)] flex flex-col justify-between">
             <div className="flex items-center gap-2 mb-6">
               <BarChart3 className="w-5 h-5 text-[#0C3273]" />
               <h3 className="text-[15px] font-bold text-[#0A2540]">
@@ -367,9 +374,9 @@ export default async function HomePage() {
           {/* Right Panel: How It Works? with Stepper & Scales of Justice */}
           <div
             id="how-it-works"
-            className="lg:col-span-7 bg-white rounded-[22px] p-5 sm:p-6 border border-white/80 shadow-[0_10px_30px_rgba(12,50,115,0.06)] relative overflow-hidden flex flex-col justify-between"
+            className="bg-white/95 rounded-[22px] p-5 sm:p-6 border border-white/80 shadow-[0_10px_30px_rgba(12,50,115,0.06)] relative overflow-hidden flex flex-col justify-between"
           >
-            <div>
+            <div className="relative z-10">
               <div className="flex items-center gap-2 mb-0.5">
                 <Lightbulb className="w-5 h-5 text-[#0C3273]" />
                 <h3 className="text-[15px] font-bold text-[#0A2540]">
@@ -381,11 +388,11 @@ export default async function HomePage() {
               </p>
 
               {/* Stepper with centered horizontal connector line */}
-              <div className="relative z-10 pr-0 sm:pr-32">
-                {/* Horizontal line behind the circles */}
-                <div className="absolute top-3.5 left-6 right-6 sm:right-32 h-[1.5px] bg-[#CBDDF2] -z-10" />
+              <div className="relative z-10 w-full sm:w-[66%]">
+                {/* Connector aligns with the center of every step circle */}
+                <div className="absolute top-[13px] left-[12.5%] right-[12.5%] h-[1.5px] bg-[#CBDDF2] -z-10" />
 
-                <div className="grid grid-cols-4 gap-2 items-start">
+                <div className="grid grid-cols-4 gap-1 items-start">
                   {/* Step 1 */}
                   <div className="text-center space-y-1.5">
                     <div className="w-7 h-7 rounded-full bg-[#0C3273] text-white text-[11px] font-bold flex items-center justify-center mx-auto shadow-xs ring-4 ring-white">
@@ -439,13 +446,13 @@ export default async function HomePage() {
             </div>
 
             {/* Scales of Justice Graphic on the right */}
-            <div className="hidden sm:block absolute right-0 bottom-0 w-[158px] h-[118px] pointer-events-none select-none">
+            <div className="hidden sm:block absolute right-1 bottom-[-10px] w-[190px] h-[170px] pointer-events-none select-none z-20">
               <Image
-                src="/images/landing/scales-justice.png"
-                alt="Scales of Justice"
+                src="/images/landing/ornate-scales.png"
+                alt="Ornate scales of justice"
                 fill
-                sizes="158px"
-                className="object-contain object-right-bottom"
+                sizes="190px"
+                className="object-contain object-right-bottom mix-blend-screen"
               />
             </div>
           </div>

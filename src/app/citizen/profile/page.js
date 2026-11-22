@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Image from "next/image";
 import { Loader2, Mail, MapPin, Phone, Save, ShieldCheck, User } from "lucide-react";
 import { RoleShell } from "@/components/layout/role-shell";
 import { Alert, Card } from "@/components/ui";
@@ -111,6 +112,16 @@ export default function CitizenProfilePage() {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           {/* Identity Summary Card */}
           <Card className="p-6 lg:col-span-4 space-y-5">
+            <div className="relative h-28 overflow-hidden rounded-xl">
+              <Image
+                src="/images/landing/ornate-scales.png"
+                alt="Justice scales"
+                fill
+                sizes="320px"
+                className="object-cover"
+              />
+              <div className="absolute inset-0 bg-gradient-to-t from-[#102A43]/80 to-transparent" />
+            </div>
             <div className="flex items-center gap-4">
               <div className="w-16 h-16 rounded-2xl bg-[#102A43] text-white font-bold text-xl flex items-center justify-center shadow-sm">
                 {initials}

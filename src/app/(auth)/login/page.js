@@ -1,6 +1,7 @@
 "use client";
 
 import { Suspense, useState } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { getSession, signIn } from "next-auth/react";
@@ -144,9 +145,16 @@ function LoginFormContent() {
       <main className="perspective-1000 flex-1 flex items-center justify-center px-4 sm:px-6 lg:px-8 py-8">
         <div className="surface-3d-lg w-full max-w-5xl grid grid-cols-1 lg:grid-cols-12 rounded-2xl overflow-hidden border border-slate-200/90 bg-white">
           {/* Left Navy Government Identity Panel */}
-          <div className="hero-3d-grid lg:col-span-5 bg-[#102A43] text-white p-8 sm:p-10 flex flex-col justify-between relative overflow-hidden">
-            <div className="absolute -right-12 -top-12 w-48 h-48 rounded-full bg-[#2563EB]/20 blur-2xl pointer-events-none" />
-            <div className="absolute -left-12 -bottom-12 w-48 h-48 rounded-full bg-[#F59E0B]/15 blur-2xl pointer-events-none" />
+          <div className="hero-3d-grid isolate lg:col-span-5 bg-[#102A43] text-white p-8 sm:p-10 flex flex-col justify-between relative overflow-hidden">
+            <Image
+              src="/images/landing/parliament-full.jpg"
+              alt=""
+              fill
+              priority
+              sizes="(max-width: 1024px) 100vw, 42vw"
+              className="-z-20 object-cover object-[72%_center]"
+            />
+            <div className="absolute inset-0 -z-10 bg-gradient-to-b from-black/55 via-black/35 to-black/70" />
 
             <div className="relative space-y-6">
               <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 border border-white/15 text-xs font-semibold text-[#F59E0B]">
