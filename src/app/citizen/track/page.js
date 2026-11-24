@@ -1,28 +1,80 @@
 "use client";
 
-import { Suspense, useState, useEffect } from "react";
+import { Suspense, useState, useEffect, useRef } from "react";
 import Image from "next/image";
 import { useSearchParams } from "next/navigation";
-import { Search, CheckCircle2, Clock, Check, Loader2 } from "lucide-react";
+import {
+  Search,
+  CheckCircle2,
+  Clock,
+  Check,
+  Loader2,
+  ChevronDown,
+  FileText,
+  Building2,
+  Calendar,
+  AlertCircle,
+} from "lucide-react";
 import { RoleShell } from "@/components/layout/role-shell";
 
 function TrackContent() {
   const searchParams = useSearchParams();
   const initialRef = searchParams.get("ref") || "";
 
-  const [refInput, setRefInput] = useState(initialRef || "RTI-2026-1123");
+  const [refInput, setRefInput] = useState(initialRef || "RTI-2026-PWD-6170");
   const [loading, setLoading] = useState(false);
+  const [userApplications, setUserApplications] = useState([]);
+  const [isDropdownOpen, setIsDropdownOpen] = useState(false);
+  const dropdownRef = useRef(null);
+
   const [appData, setAppData] = useState({
-    ref: "RTI-2026-1123",
-    subject: "Road Construction Details",
-    currentStage: 3, // 1 to 4
+    ref: "RTI-2026-PWD-6170",
+    subject: "Ward 14 Streetlight LED Replacement Expenditure FY 2025-26",
+    department: "Public Works Department",
+    status: "Response Sent",
+    currentStage: 4, // 1 to 4
     dates: {
       submitted: "Nov 18, 2026",
       review: "Nov 19, 2026",
-      response: "Expected by Nov 26, 2026",
-      delivered: "Pending Dispatch",
+      response: "Nov 24, 2026",
+      delivered: "Delivered",
     },
   });
+
+  // Fetch all applications filed by the user for the dropdown list
+  useEffect(() => {
+    async function fetchUserApplications() {
+      try {
+        const res = await fetch("/api/applications");
+        const data = await res.json();
+        if (res.ok && Array.isArray(data)) {
+          setUserApplications(data);
+          // If no initialRef was provided, track the first real application if available
+          if (!initialRef && data.length > 0) {
+            const first = data[0];
+            setRefInput(first.referenceNumber);
+            handleTrack(first.referenceNumber);
+          }
+        }
+      } catch (err) {
+        console.error("Failed to load user applications:", err);
+      }
+    }
+    fetchUserApplications();
+  }, []);
+
+  // Close dropdown when clicking outside
+  useEffect(() => {
+    function handleClickOutside(event) {
+      if (dropdownRef.current && !dropdownRef.current.contains(event.target)) {
+        setIsDropdownOpen(false);
+      }
+    }
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+    };
+  }, []);
 
   const handleTrack = async (searchTarget) => {
     const target = (searchTarget || refInput).trim();
@@ -32,53 +84,93 @@ function TrackContent() {
     try {
       const res = await fetch(`/api/applications?ref=${encodeURIComponent(target)}`);
       const data = await res.json();
-      if (res.ok && data?.applications?.length) {
-        const item = data.applications[0];
-        let stage = 1;
-        if (["Under Review", "Officer Assigned"].includes(item.status)) stage = 2;
-        if (["Draft Prepared", "Awaiting Approval"].includes(item.status)) stage = 3;
-        if (["Response Sent", "Completed"].includes(item.status)) stage = 4;
+      if (res.ok && data) {
+        const item = Array.isArray(data) ? data[0] : data.application || data;
+        if (item && item.referenceNumber) {
+          let stage = 1;
+          if (
+            [
+              "Under Review",
+              "Officer Assigned",
+              "Department Identification",
+              "AI Analysis",
+            ].includes(item.status)
+          ) {
+            stage = 2;
+          }
+          if (
+            [
+              "Draft Prepared",
+              "Awaiting Approval",
+              "Awaiting Clarification",
+            ].includes(item.status)
+          ) {
+            stage = 3;
+          }
+          if (["Response Sent", "Completed", "Resolved"].includes(item.status)) {
+            stage = 4;
+          }
 
-        setAppData({
-          ref: item.referenceNumber || target,
-          subject: item.subject || "RTI Application",
-          currentStage: stage,
-          dates: {
-            submitted: item.filingDate
-              ? new Date(item.filingDate).toLocaleDateString("en-US", {
-                  month: "short",
-                  day: "numeric",
-                  year: "numeric",
-                })
-              : "Nov 18, 2026",
-            review: "Nov 19, 2026",
-            response: "Expected by Nov 26, 2026",
-            delivered: stage === 4 ? "Delivered" : "Pending Dispatch",
-          },
-        });
-      } else {
-        // Fallback demo state
-        setAppData({
-          ref: target,
-          subject: "Information Request under Section 6(1)",
-          currentStage: 3,
-          dates: {
-            submitted: "Nov 18, 2026",
-            review: "Nov 19, 2026",
-            response: "Expected by Nov 26, 2026",
-            delivered: "Pending Dispatch",
-          },
-        });
+          const filingDateStr = item.filingDate
+            ? new Date(item.filingDate).toLocaleDateString("en-US", {
+                month: "short",
+                day: "numeric",
+                year: "numeric",
+              })
+            : "Nov 18, 2026";
+
+          const deadlineStr = item.deadlineDate
+            ? new Date(item.deadlineDate).toLocaleDateString("en-US", {
+                month: "short",
+                day: "numeric",
+                year: "numeric",
+              })
+            : "Dec 18, 2026";
+
+          setAppData({
+            ref: item.referenceNumber,
+            subject: item.subject || "RTI Application",
+            department: item.department || "Public Authority",
+            status: item.status || "Submitted",
+            currentStage: stage,
+            dates: {
+              submitted: filingDateStr,
+              review: stage >= 2 ? "Nov 19, 2026" : "Pending",
+              response: stage >= 3 ? "Response Dispatched" : `Expected by ${deadlineStr}`,
+              delivered: stage === 4 ? "Delivered" : "Pending Dispatch",
+            },
+            question: item.question,
+            officialResponse: item.officialResponse,
+          });
+          return;
+        }
       }
+
+      // Fallback demo state if reference not in DB
+      setAppData({
+        ref: target,
+        subject: "Information Request under Section 6(1)",
+        department: "Public Authority",
+        status: "Under Review",
+        currentStage: 2,
+        dates: {
+          submitted: "Nov 18, 2026",
+          review: "Nov 19, 2026",
+          response: "Expected by Dec 18, 2026",
+          delivered: "Pending Dispatch",
+        },
+      });
     } catch {
       setAppData({
         ref: target,
         subject: "Information Request under Section 6(1)",
-        currentStage: 3,
+        department: "Public Authority",
+        status: "Under Review",
+        currentStage: 2,
         dates: {
           submitted: "Nov 18, 2026",
           review: "Nov 19, 2026",
-          response: "Expected by Nov 26, 2026",
+          response: "Expected by Dec 18, 2026",
           delivered: "Pending Dispatch",
         },
       });
@@ -94,6 +186,33 @@ function TrackContent() {
     }
   }, [initialRef]);
 
+  // Filter applications by search query in the dropdown
+  const filteredApps = userApplications.filter((app) => {
+    if (!refInput) return true;
+    const q = refInput.toLowerCase().trim();
+    return (
+      (app.referenceNumber && app.referenceNumber.toLowerCase().includes(q)) ||
+      (app.subject && app.subject.toLowerCase().includes(q)) ||
+      (app.department && app.department.toLowerCase().includes(q))
+    );
+  });
+
+  const getStatusBadge = (status) => {
+    switch (status) {
+      case "Response Sent":
+      case "Completed":
+      case "Resolved":
+        return "bg-emerald-50 text-emerald-700 border-emerald-200";
+      case "Under Review":
+      case "Officer Assigned":
+        return "bg-amber-50 text-amber-700 border-amber-200";
+      case "Draft Prepared":
+        return "bg-indigo-50 text-indigo-700 border-indigo-200";
+      default:
+        return "bg-blue-50 text-blue-700 border-blue-200";
+    }
+  };
+
   return (
     <div className="space-y-6 pt-2">
       {/* Header */}
@@ -106,44 +225,155 @@ function TrackContent() {
         </p>
       </div>
 
-      {/* Large Pill Search Bar with Embedded Blue Button */}
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          handleTrack();
-        }}
-        className="max-w-2xl"
-      >
-        <div className="relative flex items-center rounded-full border border-slate-200/90 bg-white p-1.5 shadow-xs transition focus-within:border-blue-400 focus-within:ring-2 focus-within:ring-blue-100">
-          <Search className="ml-3.5 h-4 w-4 text-slate-400 shrink-0" />
-          <input
-            type="text"
-            value={refInput}
-            onChange={(e) => setRefInput(e.target.value)}
-            placeholder="Enter Application Number (e.g. RTI-2026-1123)"
-            className="w-full bg-transparent px-3 py-1.5 text-xs font-medium text-slate-800 placeholder:text-slate-400 focus:outline-none"
-          />
-          <button
-            type="submit"
-            disabled={loading}
-            className="flex shrink-0 items-center gap-1.5 rounded-full bg-[#1D63ED] px-5 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-blue-700 disabled:opacity-50"
-          >
-            {loading ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-            ) : (
-              <Search className="h-3.5 w-3.5" />
+      {/* Large Pill Search Bar with Dropdown Auto-Suggest */}
+      <div ref={dropdownRef} className="relative max-w-2xl z-30">
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            setIsDropdownOpen(false);
+            handleTrack();
+          }}
+        >
+          <div className="relative flex items-center rounded-full border border-slate-200/90 bg-white p-1.5 shadow-xs transition focus-within:border-blue-400 focus-within:ring-2 focus-within:ring-blue-100">
+            <Search className="ml-3.5 h-4 w-4 text-slate-400 shrink-0" />
+            <input
+              type="text"
+              value={refInput}
+              onFocus={() => setIsDropdownOpen(true)}
+              onChange={(e) => {
+                setRefInput(e.target.value);
+                setIsDropdownOpen(true);
+              }}
+              placeholder="Enter Application Number (e.g. RTI-2026-PWD-6170)"
+              className="w-full bg-transparent px-3 py-1.5 text-xs font-medium text-slate-800 placeholder:text-slate-400 focus:outline-none"
+            />
+            {userApplications.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setIsDropdownOpen(!isDropdownOpen)}
+                className="p-1 mr-1 text-slate-400 hover:text-slate-600 transition"
+                title="Show my RTI applications"
+              >
+                <ChevronDown
+                  className={`h-4 w-4 transition-transform duration-200 ${
+                    isDropdownOpen ? "rotate-180" : ""
+                  }`}
+                />
+              </button>
             )}
-            <span>Track</span>
-          </button>
-        </div>
-      </form>
+            <button
+              type="submit"
+              disabled={loading}
+              className="flex shrink-0 items-center gap-1.5 rounded-full bg-[#1D63ED] px-5 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-blue-700 disabled:opacity-50"
+            >
+              {loading ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Search className="h-3.5 w-3.5" />
+              )}
+              <span>Track</span>
+            </button>
+          </div>
+        </form>
+
+        {/* Dropdown Menu showing all RTIs filed by the user */}
+        {isDropdownOpen && (
+          <div className="absolute left-0 right-0 top-full mt-2 max-h-72 overflow-y-auto rounded-2xl border border-slate-200/90 bg-white/95 p-2 shadow-xl backdrop-blur-md z-50">
+            <div className="px-3 py-1.5 text-[10.5px] font-bold uppercase tracking-wider text-slate-400 flex items-center justify-between border-b border-slate-100 mb-1">
+              <span>Your Filed RTI Applications ({filteredApps.length})</span>
+              <span className="text-[9.5px] font-normal lowercase text-slate-400">
+                select to track
+              </span>
+            </div>
+
+            {filteredApps.length > 0 ? (
+              <ul className="space-y-1">
+                {filteredApps.map((item) => (
+                  <li key={item.id || item.referenceNumber}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setRefInput(item.referenceNumber);
+                        setIsDropdownOpen(false);
+                        handleTrack(item.referenceNumber);
+                      }}
+                      className="group flex w-full items-start justify-between rounded-xl p-2.5 text-left text-xs transition hover:bg-blue-50/80 cursor-pointer"
+                    >
+                      <div className="flex items-start gap-2.5 min-w-0 pr-3">
+                        <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-blue-100 text-blue-600 group-hover:bg-[#1D63ED] group-hover:text-white transition-colors">
+                          <FileText className="h-3.5 w-3.5" />
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <div className="font-bold text-slate-900 group-hover:text-[#1D63ED] transition-colors truncate">
+                            {item.referenceNumber}
+                          </div>
+                          <div className="text-[11px] text-slate-600 truncate mt-0.5">
+                            {item.subject}
+                          </div>
+                          <div className="text-[10px] text-slate-400 mt-0.5">
+                            {item.department || "Public Works Department"} &bull;{" "}
+                            {item.filingDate
+                              ? new Date(item.filingDate).toLocaleDateString("en-US", {
+                                  month: "short",
+                                  day: "numeric",
+                                  year: "numeric",
+                                })
+                              : "Nov 18, 2026"}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="shrink-0 pt-0.5">
+                        <span
+                          className={`inline-block rounded-full px-2 py-0.5 text-[10px] font-bold border ${getStatusBadge(
+                            item.status
+                          )}`}
+                        >
+                          {item.status || "Submitted"}
+                        </span>
+                      </div>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <div className="p-4 text-center text-xs text-slate-500">
+                No matching RTI applications found.
+              </div>
+            )}
+          </div>
+        )}
+      </div>
 
       {/* Main Track Progress Card with Stepper & 3D Illustration */}
       <div className="rounded-2xl border border-white/80 bg-white/95 p-6 sm:p-7 shadow-xs backdrop-blur-xs relative overflow-hidden">
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 items-center">
           {/* Left Stepper Column */}
           <div className="lg:col-span-8 space-y-6">
-            <h2 className="text-sm font-bold text-slate-900">Track Progress</h2>
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+              <div>
+                <span className="text-[10.5px] font-bold uppercase tracking-wider text-slate-400">
+                  Application Details
+                </span>
+                <h2 className="text-sm font-bold text-slate-900">
+                  {appData.ref} &bull; {appData.subject}
+                </h2>
+                <div className="flex items-center gap-3 mt-1 text-[11px] text-slate-500">
+                  <span className="inline-flex items-center gap-1">
+                    <Building2 className="h-3 w-3 text-slate-400" />
+                    {appData.department}
+                  </span>
+                  <span>&bull;</span>
+                  <span
+                    className={`inline-block rounded-full px-2 py-0.5 text-[10px] font-bold border ${getStatusBadge(
+                      appData.status
+                    )}`}
+                  >
+                    {appData.status}
+                  </span>
+                </div>
+              </div>
+            </div>
 
             {/* Stepper with Checkpoints */}
             <div className="relative pt-2 pb-4">
