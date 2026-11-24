@@ -25,11 +25,12 @@ export default async function HomePage() {
 
   return (
     <div
-      className="min-h-screen text-[#0A2540] flex flex-col font-sans selection:bg-blue-100 selection:text-[#0C3273] bg-cover bg-center bg-no-repeat"
+      className="min-h-screen text-[#0A2540] flex flex-col font-sans selection:bg-blue-100 selection:text-[#0C3273] bg-[#E3EEFA] bg-gradient-to-b from-[#DCEAF8] via-[#EBF3FC] to-[#DCEAF8]"
       style={{
         backgroundImage:
           'url("/images/landing/how-it-works-background.png")',
         backgroundAttachment: "fixed",
+        backgroundSize: "cover",
       }}
     >
       {/* ============================================================ */}
@@ -335,7 +336,7 @@ export default async function HomePage() {
       <section className="max-w-[1285px] mx-auto px-4 sm:px-6 lg:px-0 mt-5 w-full">
         <div className="grid grid-cols-1 lg:grid-cols-[37%_63%] gap-4 sm:gap-5">
           {/* Left Panel: Our Impact (5 cols) */}
-          <div className="bg-white rounded-[22px] p-5 sm:p-6 border border-white/80 shadow-[0_10px_30px_rgba(12,50,115,0.06)] flex flex-col justify-between">
+          <div className="bg-gradient-to-br from-[#E8F1FC] via-[#F2F7FD] to-[#DFECFB] rounded-[22px] p-5 sm:p-6 border border-[#BBD5F3] shadow-[0_10px_30px_rgba(12,50,115,0.07)] flex flex-col justify-between">
             <div className="flex items-center gap-2 mb-6">
               <BarChart3 className="w-5 h-5 text-[#0C3273]" />
               <h3 className="text-[15px] font-bold text-[#0A2540]">
@@ -374,7 +375,7 @@ export default async function HomePage() {
           {/* Right Panel: How It Works? with Stepper & Scales of Justice */}
           <div
             id="how-it-works"
-            className="bg-white/95 rounded-[22px] p-5 sm:p-6 border border-white/80 shadow-[0_10px_30px_rgba(12,50,115,0.06)] relative overflow-hidden flex flex-col justify-between"
+            className="bg-gradient-to-br from-[#E8F1FC] via-[#F2F7FD] to-[#DFECFB] rounded-[22px] p-5 sm:p-6 border border-[#BBD5F3] shadow-[0_10px_30px_rgba(12,50,115,0.07)] relative overflow-hidden flex flex-col justify-between"
           >
             <div className="relative z-10">
               <div className="flex items-center gap-2 mb-0.5">
@@ -452,7 +453,7 @@ export default async function HomePage() {
                 alt="Ornate scales of justice"
                 fill
                 sizes="190px"
-                className="object-contain object-right-bottom mix-blend-screen"
+                className="object-contain object-right-bottom"
               />
             </div>
           </div>
