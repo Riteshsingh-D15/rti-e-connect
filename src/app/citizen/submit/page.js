@@ -409,7 +409,7 @@ export default function FileRTIPage() {
                 Ask specific questions like:
               </p>
 
-              <div className="mt-3 flex items-end justify-between gap-2">
+              <div className="mt-3 flex flex-col-reverse sm:flex-row items-center sm:items-end justify-between gap-3">
                 <ul className="space-y-2 text-xs text-slate-600 flex-1">
                   {currentSuggestions.map((sug, i) => (
                     <li

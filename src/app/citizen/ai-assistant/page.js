@@ -21,6 +21,12 @@ const INITIAL_MESSAGES = [
   },
 ];
 
+let messageCounter = 1;
+function generateMessageId(prefix) {
+  messageCounter += 1;
+  return `${prefix}-${messageCounter}`;
+}
+
 export default function AIAssistantPage() {
   const [messages, setMessages] = useState(INITIAL_MESSAGES);
   const [inputValue, setInputValue] = useState("");
@@ -40,7 +46,7 @@ export default function AIAssistantPage() {
     if (!textToSend || loading) return;
 
     const userMsg = {
-      id: `user-${Date.now()}`,
+      id: generateMessageId("user"),
       sender: "user",
       text: textToSend,
       time: new Date().toLocaleTimeString("en-US", {
@@ -84,7 +90,7 @@ export default function AIAssistantPage() {
       }
 
       const botReply = {
-        id: `bot-${Date.now()}`,
+        id: generateMessageId("bot"),
         sender: "bot",
         text: reply,
         time: new Date().toLocaleTimeString("en-US", {
@@ -96,7 +102,7 @@ export default function AIAssistantPage() {
       setMessages((prev) => [...prev, botReply]);
     } catch {
       const fallbackReply = {
-        id: `bot-${Date.now()}`,
+        id: generateMessageId("bot"),
         sender: "bot",
         text:
           "Under the Right to Information Act 2005, you can request information from any public authority. The statutory reply window is 30 days (48 hours if related to life and liberty).",
@@ -127,7 +133,7 @@ export default function AIAssistantPage() {
           </div>
 
           {/* 3D Cute Robot Mascot */}
-          <div className="relative h-32 w-28 sm:h-44 sm:w-36 md:h-48 md:w-40 shrink-0 -mt-4 transition-transform hover:scale-105">
+          <div className="relative h-24 w-24 sm:h-36 sm:w-32 md:h-44 md:w-36 shrink-0 -mt-2 sm:-mt-4 transition-transform hover:scale-105">
             <Image
               src="/images/dashboard/ai-robot.png"
               alt="AI Assistant Robot"
@@ -142,13 +148,13 @@ export default function AIAssistantPage() {
         {/* 2-Column Layout: Prompt Suggestions (Left) & Chat Box (Right) */}
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-12 items-start">
           {/* Prompt Suggestions Column (Left) */}
-          <div className="lg:col-span-5 space-y-3">
+          <div className="lg:col-span-5 flex lg:flex-col gap-2 overflow-x-auto pb-2 lg:pb-0 lg:space-y-3 shrink-0">
             {PROMPT_SUGGESTIONS.map((prompt) => (
               <button
                 key={prompt}
                 type="button"
                 onClick={() => handleSend(prompt)}
-                className="group flex w-full items-center justify-between rounded-full border border-slate-200/80 bg-white/90 px-4 py-3 text-xs font-semibold text-slate-700 shadow-xs transition hover:border-blue-300 hover:bg-blue-50/70 hover:text-blue-700 text-left backdrop-blur-xs"
+                className="group flex w-auto lg:w-full shrink-0 whitespace-nowrap lg:whitespace-normal items-center justify-between gap-3 rounded-full border border-slate-200/80 bg-white/90 px-4 py-2.5 sm:py-3 text-xs font-semibold text-slate-700 shadow-xs transition hover:border-blue-300 hover:bg-blue-50/70 hover:text-blue-700 text-left backdrop-blur-xs"
               >
                 <span className="flex items-center gap-2">
                   <ArrowRight className="h-3.5 w-3.5 text-slate-400 group-hover:text-blue-600 transition-colors" />

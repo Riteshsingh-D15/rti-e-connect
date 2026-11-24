@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useState, useEffect, useRef } from "react";
+import { Suspense, useState, useEffect, useRef, useCallback } from "react";
 import Image from "next/image";
 import { useSearchParams } from "next/navigation";
 import {
@@ -41,42 +41,7 @@ function TrackContent() {
     },
   });
 
-  // Fetch all applications filed by the user for the dropdown list
-  useEffect(() => {
-    async function fetchUserApplications() {
-      try {
-        const res = await fetch("/api/applications");
-        const data = await res.json();
-        if (res.ok && Array.isArray(data)) {
-          setUserApplications(data);
-          // If no initialRef was provided, track the first real application if available
-          if (!initialRef && data.length > 0) {
-            const first = data[0];
-            setRefInput(first.referenceNumber);
-            handleTrack(first.referenceNumber);
-          }
-        }
-      } catch (err) {
-        console.error("Failed to load user applications:", err);
-      }
-    }
-    fetchUserApplications();
-  }, []);
-
-  // Close dropdown when clicking outside
-  useEffect(() => {
-    function handleClickOutside(event) {
-      if (dropdownRef.current && !dropdownRef.current.contains(event.target)) {
-        setIsDropdownOpen(false);
-      }
-    }
-    document.addEventListener("mousedown", handleClickOutside);
-    return () => {
-      document.removeEventListener("mousedown", handleClickOutside);
-    };
-  }, []);
-
-  const handleTrack = async (searchTarget) => {
+  const handleTrack = useCallback(async (searchTarget) => {
     const target = (searchTarget || refInput).trim();
     if (!target) return;
     setLoading(true);
@@ -93,21 +58,22 @@ function TrackContent() {
               "Under Review",
               "Officer Assigned",
               "Department Identification",
+              "In Progress",
               "AI Analysis",
             ].includes(item.status)
           ) {
             stage = 2;
-          }
-          if (
+          } else if (
             [
               "Draft Prepared",
-              "Awaiting Approval",
-              "Awaiting Clarification",
+              "Response Prepared",
+              "Under Final Approval",
             ].includes(item.status)
           ) {
             stage = 3;
-          }
-          if (["Response Sent", "Completed", "Resolved"].includes(item.status)) {
+          } else if (
+            ["Response Sent", "Completed", "Resolved"].includes(item.status)
+          ) {
             stage = 4;
           }
 
@@ -119,54 +85,56 @@ function TrackContent() {
               })
             : "Nov 18, 2026";
 
-          const deadlineStr = item.deadlineDate
-            ? new Date(item.deadlineDate).toLocaleDateString("en-US", {
+          const updatedDateStr = item.updatedAt
+            ? new Date(item.updatedAt).toLocaleDateString("en-US", {
                 month: "short",
                 day: "numeric",
                 year: "numeric",
               })
-            : "Dec 18, 2026";
+            : "Nov 19, 2026";
 
           setAppData({
             ref: item.referenceNumber,
             subject: item.subject || "RTI Application",
-            department: item.department || "Public Authority",
+            department: item.department || "Public Works Department",
             status: item.status || "Submitted",
             currentStage: stage,
             dates: {
               submitted: filingDateStr,
-              review: stage >= 2 ? "Nov 19, 2026" : "Pending",
-              response: stage >= 3 ? "Response Dispatched" : `Expected by ${deadlineStr}`,
-              delivered: stage === 4 ? "Delivered" : "Pending Dispatch",
+              review: stage >= 2 ? updatedDateStr : "Pending Review",
+              response:
+                stage >= 3
+                  ? updatedDateStr
+                  : "Expected within 30 days",
+              delivered: stage >= 4 ? "Delivered" : "In Progress",
             },
-            question: item.question,
-            officialResponse: item.officialResponse,
           });
           return;
         }
       }
 
-      // Fallback demo state if reference not in DB
+      // Fallback
       setAppData({
         ref: target,
-        subject: "Information Request under Section 6(1)",
+        subject: "RTI Application",
         department: "Public Authority",
-        status: "Under Review",
-        currentStage: 2,
+        status: "Submitted",
+        currentStage: 1,
         dates: {
           submitted: "Nov 18, 2026",
           review: "Nov 19, 2026",
-          response: "Expected by Dec 18, 2026",
+          response: "Expected within 30 days",
           delivered: "Pending Dispatch",
         },
       });
-    } catch {
+    } catch (e) {
+      console.error("Track failed:", e);
       setAppData({
         ref: target,
-        subject: "Information Request under Section 6(1)",
+        subject: "RTI Application",
         department: "Public Authority",
-        status: "Under Review",
-        currentStage: 2,
+        status: "Submitted",
+        currentStage: 1,
         dates: {
           submitted: "Nov 18, 2026",
           review: "Nov 19, 2026",
@@ -177,14 +145,48 @@ function TrackContent() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [refInput]);
 
+  // Fetch all applications filed by the user and handle initial tracking
   useEffect(() => {
-    if (initialRef) {
-      setRefInput(initialRef);
-      handleTrack(initialRef);
+    let isMounted = true;
+    async function initTrack() {
+      if (initialRef) {
+        handleTrack(initialRef);
+      }
+      try {
+        const res = await fetch("/api/applications");
+        const data = await res.json();
+        if (isMounted && res.ok && Array.isArray(data)) {
+          setUserApplications(data);
+          if (!initialRef && data.length > 0) {
+            const first = data[0];
+            setRefInput(first.referenceNumber);
+            handleTrack(first.referenceNumber);
+          }
+        }
+      } catch (err) {
+        console.error("Failed to load user applications:", err);
+      }
     }
-  }, [initialRef]);
+    initTrack();
+    return () => {
+      isMounted = false;
+    };
+  }, [initialRef, handleTrack]);
+
+  // Close dropdown when clicking outside
+  useEffect(() => {
+    function handleClickOutside(event) {
+      if (dropdownRef.current && !dropdownRef.current.contains(event.target)) {
+        setIsDropdownOpen(false);
+      }
+    }
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+    };
+  }, []);
 
   // Filter applications by search query in the dropdown
   const filteredApps = userApplications.filter((app) => {
@@ -489,7 +491,7 @@ function TrackContent() {
 
           {/* Right 3D Clipboard & Clock Illustration */}
           <div className="lg:col-span-4 flex justify-center lg:justify-end items-center">
-            <div className="relative h-56 w-56 sm:h-64 sm:w-64 lg:h-72 lg:w-72 transition-transform hover:scale-105">
+            <div className="relative h-44 w-44 sm:h-56 sm:w-56 lg:h-72 lg:w-72 transition-transform hover:scale-105">
               <Image
                 src="/images/dashboard/clipboard-clock.png"
                 alt="Track Status Clipboard with Clock"
