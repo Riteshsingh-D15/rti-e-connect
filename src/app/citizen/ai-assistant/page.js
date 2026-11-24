@@ -127,13 +127,13 @@ export default function AIAssistantPage() {
           </div>
 
           {/* 3D Cute Robot Mascot */}
-          <div className="relative h-20 w-20 sm:h-24 sm:w-24 shrink-0 -mt-2">
+          <div className="relative h-32 w-28 sm:h-44 sm:w-36 md:h-48 md:w-40 shrink-0 -mt-4 transition-transform hover:scale-105">
             <Image
               src="/images/dashboard/ai-robot.png"
               alt="AI Assistant Robot"
               fill
-              sizes="(max-width: 640px) 80px, 96px"
-              className="object-contain filter drop-shadow-md"
+              sizes="(max-width: 640px) 112px, (max-width: 768px) 144px, 160px"
+              className="object-contain filter drop-shadow-lg"
               priority
             />
           </div>

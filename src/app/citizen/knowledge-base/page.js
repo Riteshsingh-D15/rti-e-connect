@@ -91,12 +91,13 @@ export default function KnowledgeBasePage() {
           </div>
 
           {/* 3D RTI Book Graphic */}
-          <div className="relative h-24 w-28 sm:h-28 sm:w-32 shrink-0 -mt-2">
+          <div className="relative h-32 w-36 sm:h-40 sm:w-44 md:h-48 md:w-52 shrink-0 -mt-4 transition-transform hover:scale-105">
             <Image
               src="/images/dashboard/kb-book.png"
               alt="RTI Act 2005 Book"
               fill
-              className="object-contain filter drop-shadow-md"
+              sizes="(max-width: 640px) 144px, (max-width: 768px) 176px, 208px"
+              className="object-contain filter drop-shadow-lg"
               priority
             />
           </div>

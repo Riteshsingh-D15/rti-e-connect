@@ -488,13 +488,14 @@ function TrackContent() {
           </div>
 
           {/* Right 3D Clipboard & Clock Illustration */}
-          <div className="lg:col-span-4 flex justify-center lg:justify-end">
-            <div className="relative h-44 w-44 sm:h-52 sm:w-52">
+          <div className="lg:col-span-4 flex justify-center lg:justify-end items-center">
+            <div className="relative h-56 w-56 sm:h-64 sm:w-64 lg:h-72 lg:w-72 transition-transform hover:scale-105">
               <Image
                 src="/images/dashboard/clipboard-clock.png"
                 alt="Track Status Clipboard with Clock"
                 fill
-                className="object-contain filter drop-shadow-md"
+                sizes="(max-width: 640px) 224px, (max-width: 1024px) 256px, 288px"
+                className="object-contain filter drop-shadow-lg"
               />
             </div>
           </div>

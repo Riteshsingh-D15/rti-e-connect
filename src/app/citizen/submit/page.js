@@ -425,12 +425,13 @@ export default function FileRTIPage() {
                 </ul>
 
                 {/* 3D Checklist Illustration */}
-                <div className="relative h-24 w-20 shrink-0">
+                <div className="relative h-32 w-28 sm:h-40 sm:w-36 shrink-0 transition-transform hover:scale-105">
                   <Image
                     src="/images/dashboard/clipboard-pencil.png"
                     alt="Checklist icon"
                     fill
-                    className="object-contain filter drop-shadow-sm"
+                    sizes="(max-width: 640px) 112px, 144px"
+                    className="object-contain filter drop-shadow-md"
                   />
                 </div>
               </div>
