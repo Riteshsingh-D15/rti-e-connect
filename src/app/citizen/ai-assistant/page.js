@@ -132,6 +132,7 @@ export default function AIAssistantPage() {
               src="/images/dashboard/ai-robot.png"
               alt="AI Assistant Robot"
               fill
+              sizes="(max-width: 640px) 80px, 96px"
               className="object-contain filter drop-shadow-md"
               priority
             />
