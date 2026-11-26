@@ -17,11 +17,52 @@ import { RTIHelperSection } from "@/components/landing/rti-helper-section";
 
 export const dynamic = "force-dynamic";
 
+const ROLE_TOP_NAV = {
+  ADMINISTRATOR: [
+    { label: "Home", href: "/", active: true },
+    { label: "Users", href: "/admin/users" },
+    { label: "Officers", href: "/admin/officers" },
+    { label: "Departments", href: "/admin/departments" },
+    { label: "Analytics", href: "/admin/analytics" },
+    { label: "AI & Audit", href: "/admin/settings" },
+  ],
+  "GOVERNMENT OFFICER": [
+    { label: "Home", href: "/", active: true },
+    { label: "Applications", href: "/officer/applications" },
+    { label: "AI Analysis", href: "/officer/ai-analysis" },
+    { label: "Semantic Search", href: "/officer/semantic-search" },
+    { label: "Responses", href: "/officer/responses" },
+    { label: "Appeals", href: "/officer/appeals" },
+  ],
+  CITIZEN: [
+    { label: "Home", href: "/", active: true },
+    { label: "AI Assistant", href: "/citizen/ai-assistant" },
+    { label: "File RTI", href: "/citizen/submit" },
+    { label: "Track Status", href: "/citizen/track" },
+    { label: "Knowledge Base", href: "/citizen/knowledge-base" },
+    { label: "Appeals", href: "/citizen/appeals" },
+  ],
+  GUEST: [
+    { label: "Home", href: "/", active: true },
+    { label: "AI Assistant", href: "/citizen/submit?mode=ai" },
+    { label: "File RTI", href: "/citizen/submit" },
+    { label: "Track Status", href: "/citizen/track" },
+    { label: "Knowledge Base", href: "#quick-templates" },
+    { label: "About", href: "#how-it-works" },
+  ],
+};
+
 export default async function HomePage() {
   const session = await getAuthSession();
-  const homeRoute = session?.user?.role
-    ? getHomeRouteForRole(session.user.role)
-    : "/login";
+  const userRole = session?.user?.role || null;
+  const homeRoute = userRole ? getHomeRouteForRole(userRole) : "/login";
+  const topNavItems = ROLE_TOP_NAV[userRole] || ROLE_TOP_NAV.GUEST;
+  const portalLabel =
+    userRole === "GOVERNMENT OFFICER"
+      ? "Officer Portal"
+      : userRole === "ADMINISTRATOR"
+      ? "Admin Console"
+      : "Citizen Dashboard";
 
   return (
     <div
@@ -63,46 +104,26 @@ export default async function HomePage() {
             <div className="hidden sm:block h-6 w-[1.5px] bg-[#9BB7DA] mx-1" />
           </div>
 
-          {/* Center + Right Navigation Pill Capsule (Combined exact pill container) */}
-          <nav className="hidden lg:flex items-center bg-white/55 backdrop-blur-md border border-white/80 shadow-[0_4px_20px_rgba(12,50,115,0.05)] rounded-full px-2 py-1.5 gap-0.5">
-            <Link
-              href="/"
-              className="px-4 py-1.5 rounded-full bg-[#0C3273] text-white text-[13px] font-semibold shadow-xs transition-all"
-            >
-              Home
-            </Link>
-            <Link
-              href="/citizen/submit?mode=ai"
-              className="px-3.5 py-1.5 rounded-full text-[#1A3358] hover:text-[#0C3273] hover:bg-white/60 text-[13px] font-medium transition-all"
-            >
-              AI Assistant
-            </Link>
-            <Link
-              href="/citizen/submit"
-              className="px-3.5 py-1.5 rounded-full text-[#1A3358] hover:text-[#0C3273] hover:bg-white/60 text-[13px] font-medium transition-all"
-            >
-              File RTI
-            </Link>
-            <Link
-              href="/citizen/track"
-              className="px-3.5 py-1.5 rounded-full text-[#1A3358] hover:text-[#0C3273] hover:bg-white/60 text-[13px] font-medium transition-all"
-            >
-              Track Status
-            </Link>
-            <Link
-              href="#quick-templates"
-              className="px-3.5 py-1.5 rounded-full text-[#1A3358] hover:text-[#0C3273] hover:bg-white/60 text-[13px] font-medium transition-all"
-            >
-              Knowledge Base
-            </Link>
-            <Link
-              href="#how-it-works"
-              className="px-3.5 py-1.5 rounded-full text-[#1A3358] hover:text-[#0C3273] hover:bg-white/60 text-[13px] font-medium transition-all"
-            >
-              About
-            </Link>
+          {/* Center + Right Role-Aware Navigation Pill Capsule */}
+          <nav
+            aria-label="Primary role navigation"
+            className="hidden lg:flex items-center bg-white/55 backdrop-blur-md border border-white/80 shadow-[0_4px_20px_rgba(12,50,115,0.05)] rounded-full px-2 py-1.5 gap-0.5"
+          >
+            {topNavItems.map((item) => (
+              <Link
+                key={item.href + item.label}
+                href={item.href}
+                className={
+                  item.active
+                    ? "px-4 py-1.5 rounded-full bg-[#0C3273] text-white text-[13px] font-semibold shadow-xs transition-all"
+                    : "px-3.5 py-1.5 rounded-full text-[#1A3358] hover:text-[#0C3273] hover:bg-white/60 text-[13px] font-medium transition-all"
+                }
+              >
+                {item.label}
+              </Link>
+            ))}
 
-            {/* Right inside capsule: Theme Toggle + Divider + Login */}
+            {/* Right inside capsule: Role Indicator / Theme Icon + Divider + Portal/Login CTA */}
             <div className="flex items-center gap-1.5 pl-2 ml-1 border-l border-slate-300/60">
               <button
                 type="button"
@@ -119,13 +140,7 @@ export default async function HomePage() {
                   className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-[#0C3273] hover:bg-[#143B78] text-white text-[13px] font-semibold shadow-xs transition-all"
                 >
                   <User className="w-3.5 h-3.5" />
-                  <span>
-                    {session.user.role === "GOVERNMENT OFFICER"
-                      ? "Officer Portal"
-                      : session.user.role === "ADMINISTRATOR"
-                      ? "Admin Console"
-                      : "Citizen Dashboard"}
-                  </span>
+                  <span>{portalLabel}</span>
                   <ArrowRight className="w-3 h-3" />
                 </Link>
               ) : (
@@ -140,23 +155,51 @@ export default async function HomePage() {
             </div>
           </nav>
 
-          {/* Mobile Right: Login link */}
+          {/* Mobile Right: Role-aware Portal CTA or Login */}
           <div className="flex lg:hidden items-center gap-2">
-            <Link
-              href="/login"
-              className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-[#0C3273] text-white text-xs font-semibold"
-            >
-              <User className="w-3.5 h-3.5" />
-              <span>Login</span>
-            </Link>
+            {session?.user ? (
+              <Link
+                href={homeRoute}
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#0C3273] text-white text-xs font-semibold shadow-xs"
+              >
+                <User className="w-3.5 h-3.5" />
+                <span>{portalLabel}</span>
+                <ArrowRight className="w-3 h-3" />
+              </Link>
+            ) : (
+              <Link
+                href="/login"
+                className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-[#0C3273] text-white text-xs font-semibold"
+              >
+                <User className="w-3.5 h-3.5" />
+                <span>Login</span>
+              </Link>
+            )}
           </div>
+        </div>
+
+        {/* Mobile Role-Aware Horizontal Quick Nav Pills */}
+        <div className="max-w-[1285px] mx-auto mt-2 flex lg:hidden items-center gap-1.5 overflow-x-auto pb-0.5">
+          {topNavItems.map((item) => (
+            <Link
+              key={`mob-${item.href}-${item.label}`}
+              href={item.href}
+              className={
+                item.active
+                  ? "shrink-0 px-3 py-1 rounded-full bg-[#0C3273] text-white text-[11px] font-semibold"
+                  : "shrink-0 px-3 py-1 rounded-full bg-white/75 border border-white/80 text-[#1A3358] text-[11px] font-medium"
+              }
+            >
+              {item.label}
+            </Link>
+          ))}
         </div>
       </header>
 
       {/* ============================================================ */}
       {/* 2. HERO WRAPPER WITH FULL SKY & PARLIAMENT BACKDROP          */}
       {/* ============================================================ */}
-      <div className="relative overflow-hidden w-full pt-16 sm:pt-20">
+      <div className="relative overflow-hidden w-full pt-24 sm:pt-28 lg:pt-20">
         {/* Full Parliament + Sky + Chakra + Wave backdrop */}
         <div className="absolute inset-0 w-full h-full pointer-events-none select-none">
           <Image
