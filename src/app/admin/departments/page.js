@@ -2,10 +2,12 @@
 
 import { useEffect, useState } from "react";
 import {
+  BookOpenCheck,
   Building2,
   Loader2,
   Mail,
   Plus,
+  Sparkles,
   Trash2,
   XCircle,
 } from "lucide-react";
@@ -15,6 +17,7 @@ import { Button } from "@/components/ui/button";
 
 export default function AdminDepartmentsPage() {
   const [departments, setDepartments] = useState([]);
+  const [proactiveDisclosures, setProactiveDisclosures] = useState([]);
   const [loading, setLoading] = useState(true);
 
   const [form, setForm] = useState({
@@ -32,9 +35,18 @@ export default function AdminDepartmentsPage() {
     let active = true;
     async function load() {
       try {
-        const res = await fetch("/api/departments");
-        const data = res.ok ? await res.json() : [];
-        if (active) setDepartments(Array.isArray(data) ? data : []);
+        const [deptRes, aiRes] = await Promise.all([
+          fetch("/api/departments"),
+          fetch("/api/admin/ai-insights"),
+        ]);
+        const data = deptRes.ok ? await deptRes.json() : [];
+        const aiData = aiRes.ok ? await aiRes.json() : null;
+        if (active) {
+          setDepartments(Array.isArray(data) ? data : []);
+          setProactiveDisclosures(
+            Array.isArray(aiData?.proactiveDisclosures) ? aiData.proactiveDisclosures : []
+          );
+        }
       } catch {
         if (active) setFeedback({ type: "error", message: "Failed to load departments." });
       } finally {
@@ -182,6 +194,57 @@ export default function AdminDepartmentsPage() {
           </div>
         </form>
       </Card>
+
+      {/* AI Proactive Disclosure Advisor (Section 4(1)(b)) */}
+      {proactiveDisclosures.length > 0 && (
+        <Card className="p-6 space-y-4 border-blue-200/80">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+            <div className="flex items-center gap-2.5">
+              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-blue-50 text-[#2563EB]">
+                <BookOpenCheck className="h-5 w-5" />
+              </div>
+              <div>
+                <h2 className="text-base font-bold text-[#102A43] flex items-center gap-1.5">
+                  AI Section 4(1)(b) Proactive Disclosure Advisor
+                  <Sparkles className="h-3.5 w-3.5 text-amber-500" />
+                </h2>
+                <p className="text-xs text-slate-500">
+                  Clustered recurring RTI themes recommended for public suo motu publishing to reduce repeat caseload.
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+            {proactiveDisclosures.slice(0, 4).map((rec) => (
+              <div
+                key={rec.department}
+                className="rounded-xl border border-slate-200 bg-[#F8FAFC] p-4 space-y-2"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <span className="text-xs font-bold text-[#102A43]">
+                    {rec.department}
+                  </span>
+                  <span className="shrink-0 rounded-full bg-emerald-100 px-2.5 py-0.5 text-[10px] font-bold text-emerald-800">
+                    -{rec.estimatedRtiReduction} repeat RTIs
+                  </span>
+                </div>
+                <p className="text-xs font-semibold text-[#2563EB]">
+                  {rec.recommendedDataset}
+                </p>
+                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 pt-1">
+                  <span>
+                    Driven by {rec.filingCount} filings ({rec.sharePercent}% share)
+                  </span>
+                  <span className="font-mono text-[10px] bg-white px-2 py-0.5 rounded border border-slate-200">
+                    {rec.statutoryClause}
+                  </span>
+                </div>
+              </div>
+            ))}
+          </div>
+        </Card>
+      )}
 
       {/* Department Grid */}
       {loading ? (

@@ -2,7 +2,9 @@
 
 import { useEffect, useMemo, useState } from "react";
 import {
+  AlertTriangle,
   Bot,
+  CheckCircle2,
   Download,
   Loader2,
   Save,
@@ -25,6 +27,7 @@ export default function AdminSettingsPage() {
     enableOcr: true,
   });
   const [auditLogs, setAuditLogs] = useState([]);
+  const [auditAnomalies, setAuditAnomalies] = useState([]);
   const [actionFilter, setActionFilter] = useState("ALL");
   const [logSearch, setLogSearch] = useState("");
   const [loading, setLoading] = useState(true);
@@ -35,15 +38,20 @@ export default function AdminSettingsPage() {
     let active = true;
     async function load() {
       try {
-        const [cfgRes, logRes] = await Promise.all([
+        const [cfgRes, logRes, aiRes] = await Promise.all([
           fetch("/api/settings"),
           fetch("/api/audit-logs"),
+          fetch("/api/admin/ai-insights"),
         ]);
         const cfg = cfgRes.ok ? await cfgRes.json() : null;
         const logs = logRes.ok ? await logRes.json() : [];
+        const aiData = aiRes.ok ? await aiRes.json() : null;
         if (!active) return;
         if (cfg) setConfig(cfg);
         setAuditLogs(Array.isArray(logs) ? logs : []);
+        setAuditAnomalies(
+          Array.isArray(aiData?.auditAnomalies) ? aiData.auditAnomalies : []
+        );
       } catch {
         if (active) setFeedback({ type: "error", message: "Failed to load portal settings." });
       } finally {
@@ -276,6 +284,56 @@ export default function AdminSettingsPage() {
               </div>
             </form>
           </Card>
+
+          {/* AI Audit Log Anomaly & Security Monitor */}
+          {auditAnomalies.length > 0 && (
+            <Card className="p-6 space-y-3 border-blue-200/80">
+              <div className="flex items-center gap-2.5 pb-2 border-b border-slate-100">
+                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-50 text-amber-600">
+                  <Bot className="h-5 w-5" />
+                </div>
+                <div>
+                  <h2 className="text-base font-bold text-[#102A43]">
+                    AI Audit Anomaly &amp; Security Monitor
+                  </h2>
+                  <p className="text-xs text-slate-500">
+                    Automated pattern scan across administrative actions, Section 6(3) transfers, and SLA deadlines.
+                  </p>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                {auditAnomalies.map((anom, idx) => (
+                  <div
+                    key={idx}
+                    className={`rounded-xl border p-3.5 flex items-start gap-2.5 ${
+                      anom.severity === "High"
+                        ? "border-rose-200 bg-rose-50/70"
+                        : anom.severity === "Medium"
+                        ? "border-amber-200 bg-amber-50/70"
+                        : anom.severity === "Healthy"
+                        ? "border-emerald-200 bg-emerald-50/70"
+                        : "border-blue-200 bg-blue-50/50"
+                    }`}
+                  >
+                    {anom.severity === "Healthy" ? (
+                      <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0 mt-0.5" />
+                    ) : (
+                      <AlertTriangle className="h-4 w-4 text-amber-600 shrink-0 mt-0.5" />
+                    )}
+                    <div className="space-y-0.5">
+                      <div className="text-xs font-bold text-[#102A43]">
+                        {anom.title}
+                      </div>
+                      <p className="text-[11px] text-slate-600 leading-snug">
+                        {anom.detail}
+                      </p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </Card>
+          )}
 
           {/* Searchable Immutable Audit Logs */}
           <Card className="p-6 space-y-4">

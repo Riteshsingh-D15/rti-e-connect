@@ -13,6 +13,7 @@ import {
   Users,
 } from "lucide-react";
 import { AdminCaseMonitor } from "@/components/admin/case-monitor";
+import { AdminAIGovernancePanel } from "@/components/admin/ai-governance-panel";
 import { DashboardCharts } from "@/components/dashboard/charts";
 import { StatCard } from "@/components/dashboard/stat-card";
 import { RoleShell } from "@/components/layout/role-shell";
@@ -130,6 +131,9 @@ export default async function AdminDashboardPage() {
 
       {/* Real-Data Charts */}
       <DashboardCharts summary={summary} />
+
+      {/* Top Admin AI Governance Center (SLA Predictor, Workload Balancer, Duplicates & Sec 6(3)) */}
+      <AdminAIGovernancePanel />
 
       {/* Live Application Monitoring & PIO Assignment Table */}
       <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm space-y-4">

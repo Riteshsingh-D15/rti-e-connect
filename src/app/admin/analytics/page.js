@@ -3,10 +3,14 @@
 import { useEffect, useState } from "react";
 import {
   AlertTriangle,
+  Bot,
+  Check,
   CheckCircle2,
   Clock,
+  Copy,
   Download,
   FileBarChart,
+  Sparkles,
 } from "lucide-react";
 import { DashboardCharts } from "@/components/dashboard/charts";
 import { StatCard } from "@/components/dashboard/stat-card";
@@ -16,6 +20,8 @@ import { Button } from "@/components/ui/button";
 
 export default function AdminAnalyticsPage() {
   const [summary, setSummary] = useState(null);
+  const [aiInsights, setAiInsights] = useState(null);
+  const [copiedBrief, setCopiedBrief] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -23,12 +29,17 @@ export default function AdminAnalyticsPage() {
     let active = true;
     async function load() {
       try {
-        const res = await fetch("/api/analytics");
+        const [res, aiRes] = await Promise.all([
+          fetch("/api/analytics"),
+          fetch("/api/admin/ai-insights"),
+        ]);
         const data = await res.json();
+        const aiData = aiRes.ok ? await aiRes.json() : null;
         if (!res.ok) {
           if (active) setError(data.error || "Failed to load portal analytics.");
         } else if (active) {
           setSummary(data);
+          setAiInsights(aiData);
         }
       } catch {
         if (active) setError("Network error fetching analytics telemetry.");
@@ -138,6 +149,77 @@ export default function AdminAnalyticsPage() {
             </div>
 
             <DashboardCharts summary={summary} />
+
+            {/* 1-Click AI Executive Compliance Briefing + SLA Forecast */}
+            {aiInsights?.executiveBriefing && (
+              <Card className="p-6 space-y-4 border-blue-200/80">
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
+                  <div className="flex items-center gap-2.5">
+                    <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-[#102A43] to-[#2563EB] text-white">
+                      <Bot className="h-5 w-5" />
+                    </div>
+                    <div>
+                      <h3 className="text-base font-bold text-[#102A43] flex items-center gap-1.5">
+                        {aiInsights.executiveBriefing.headline}
+                        <Sparkles className="h-3.5 w-3.5 text-amber-500" />
+                      </h3>
+                      <p className="text-xs text-slate-500">
+                        AI-synthesized governance briefing &amp; predicted SLA bottleneck summary
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => {
+                        const text = [
+                          aiInsights.executiveBriefing.headline,
+                          "",
+                          ...aiInsights.executiveBriefing.paragraphs,
+                          "",
+                          "Recommended Actions:",
+                          ...aiInsights.executiveBriefing.actionItems.map((a, i) => `${i + 1}. ${a}`),
+                        ].join("\n");
+                        navigator.clipboard?.writeText(text);
+                        setCopiedBrief(true);
+                        setTimeout(() => setCopiedBrief(false), 2000);
+                      }}
+                      className="gap-1.5 text-xs"
+                    >
+                      {copiedBrief ? (
+                        <Check className="h-3.5 w-3.5 text-emerald-600" />
+                      ) : (
+                        <Copy className="h-3.5 w-3.5" />
+                      )}
+                      {copiedBrief ? "Copied" : "Copy Brief"}
+                    </Button>
+                  </div>
+                </div>
+
+                <div className="space-y-2 text-xs sm:text-sm text-slate-700 leading-relaxed">
+                  {aiInsights.executiveBriefing.paragraphs.map((p, i) => (
+                    <p key={i}>{p}</p>
+                  ))}
+                </div>
+
+                <div className="rounded-xl bg-[#F4F7FB] border border-slate-200 p-4 space-y-2">
+                  <p className="text-xs font-bold uppercase tracking-wider text-[#102A43]">
+                    Priority AI Governance Recommendations
+                  </p>
+                  <ul className="space-y-1.5 text-xs text-slate-700">
+                    {aiInsights.executiveBriefing.actionItems.map((act, idx) => (
+                      <li key={idx} className="flex items-start gap-2">
+                        <CheckCircle2 className="h-3.5 w-3.5 text-[#2563EB] shrink-0 mt-0.5" />
+                        <span>{act}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              </Card>
+            )}
 
             {/* Department Workload Breakdown */}
             <Card className="p-6 space-y-4">
