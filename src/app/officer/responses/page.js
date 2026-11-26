@@ -1,15 +1,19 @@
 "use client";
 
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
+import Image from "next/image";
 import { useSearchParams } from "next/navigation";
 import {
   AlertTriangle,
   Bot,
   CheckCircle2,
+  Download,
   Eye,
   FileEdit,
   Loader2,
+  PenTool,
   Printer,
+  RotateCcw,
   Save,
   Send,
   ShieldAlert,
@@ -19,6 +23,11 @@ import { RoleShell } from "@/components/layout/role-shell";
 import { Alert, Card, StatusBadge } from "@/components/ui";
 import { Button } from "@/components/ui/button";
 import { formatDate } from "@/lib/utils";
+import { publishApplicationSync } from "@/lib/realtime-sync";
+import {
+  downloadVerifiedReport,
+  isOfficerVerificationCompleted,
+} from "@/lib/report-download";
 
 function OfficerResponsesContent() {
   const searchParams = useSearchParams();
@@ -33,6 +42,10 @@ function OfficerResponsesContent() {
   const [pointWiseResponse, setPointWiseResponse] = useState("");
   const [legalProvisions, setLegalProvisions] = useState("RTI Act 2005 - Section 7(1)");
   const [missingInfoFlag, setMissingInfoFlag] = useState(false);
+  const [signatureName, setSignatureName] = useState("");
+  const [signatureImage, setSignatureImage] = useState("");
+  const signCanvasRef = useRef(null);
+  const isDrawingRef = useRef(false);
 
   const [aiInsights, setAiInsights] = useState(null);
   const [previewMode, setPreviewMode] = useState(false);
@@ -55,12 +68,73 @@ function OfficerResponsesContent() {
         app.officialResponse.legalProvisions || "RTI Act 2005 - Section 7(1)"
       );
       setMissingInfoFlag(Boolean(app.officialResponse.missingInfoFlag));
+      setSignatureName(
+        app.officialResponse.signatureName ||
+          app.officialResponse.approvedBy ||
+          app.assignedOfficerName ||
+          ""
+      );
+      setSignatureImage(app.officialResponse.signatureImage || "");
     } else {
       setSubject(`Information supplied under Section 7(1) regarding: ${app.subject}`);
       setResponseText("");
       setPointWiseResponse("");
       setLegalProvisions("RTI Act 2005 - Section 6(1), Section 7(1), and Section 19(1).");
       setMissingInfoFlag(false);
+      setSignatureName(app.assignedOfficerName || "");
+      setSignatureImage("");
+    }
+  };
+
+  const getCanvasPoint = (canvas, event) => {
+    const rect = canvas.getBoundingClientRect();
+    const clientX = event.touches ? event.touches[0].clientX : event.clientX;
+    const clientY = event.touches ? event.touches[0].clientY : event.clientY;
+    return {
+      x: ((clientX - rect.left) / rect.width) * canvas.width,
+      y: ((clientY - rect.top) / rect.height) * canvas.height,
+    };
+  };
+
+  const startSignDraw = (event) => {
+    const canvas = signCanvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    const pt = getCanvasPoint(canvas, event);
+    isDrawingRef.current = true;
+    ctx.strokeStyle = "#102A43";
+    ctx.lineWidth = 2.2;
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    ctx.beginPath();
+    ctx.moveTo(pt.x, pt.y);
+  };
+
+  const moveSignDraw = (event) => {
+    if (!isDrawingRef.current) return;
+    const canvas = signCanvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    const pt = getCanvasPoint(canvas, event);
+    ctx.lineTo(pt.x, pt.y);
+    ctx.stroke();
+  };
+
+  const endSignDraw = () => {
+    if (!isDrawingRef.current) return;
+    isDrawingRef.current = false;
+    const canvas = signCanvasRef.current;
+    if (canvas) {
+      setSignatureImage(canvas.toDataURL("image/png"));
+    }
+  };
+
+  const clearSignaturePad = () => {
+    setSignatureImage("");
+    const canvas = signCanvasRef.current;
+    if (canvas) {
+      const ctx = canvas.getContext("2d");
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
     }
   };
 
@@ -68,7 +142,9 @@ function OfficerResponsesContent() {
     let active = true;
     async function load() {
       try {
-        const res = await fetch("/api/applications");
+        const res = await fetch(`/api/applications?ts=${Date.now()}`, {
+          cache: "no-store",
+        });
         const list = res.ok ? await res.json() : [];
         if (!active) return;
         const arr = Array.isArray(list) ? list : [];
@@ -153,6 +229,8 @@ function OfficerResponsesContent() {
           pointWiseResponse,
           legalProvisions,
           missingInfoFlag,
+          signatureName: signatureName.trim() || selectedApp.assignedOfficerName || "",
+          signatureImage: signatureImage || null,
           status: targetStatus,
         }),
       });
@@ -164,6 +242,7 @@ function OfficerResponsesContent() {
           prev.map((a) => (a.id === selectedApp.id ? data.application : a))
         );
         setSelectedApp(data.application);
+        publishApplicationSync(data.application);
         setFeedback({
           type: "success",
           message:
@@ -333,7 +412,18 @@ function OfficerResponsesContent() {
                 </h2>
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                {isOfficerVerificationCompleted(selectedApp) && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => downloadVerifiedReport(selectedApp)}
+                    className="gap-1.5 border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-600 hover:text-white"
+                  >
+                    <Download className="w-4 h-4" /> Download Report File
+                  </Button>
+                )}
                 <Button
                   type="button"
                   variant="outline"
@@ -397,10 +487,36 @@ function OfficerResponsesContent() {
                     <p className="text-slate-600">
                       Appeal lies within 30 days to First Appellate Authority ({selectedApp?.department}).
                     </p>
+                    {selectedApp?.officialResponse?.signatureId && (
+                      <p className="font-mono text-[10.5px] text-emerald-700 mt-1">
+                        Digital e-Sign Seal: {selectedApp.officialResponse.signatureId}
+                      </p>
+                    )}
                   </div>
-                  <div className="text-right">
+                  <div className="text-right min-w-[200px]">
+                    <div className="border-b border-slate-400 pb-1 mb-1 flex justify-end items-end min-h-[40px]">
+                      {signatureImage ? (
+                        <Image
+                          src={signatureImage}
+                          alt="Officer Signature"
+                          width={180}
+                          height={48}
+                          unoptimized
+                          className="h-11 w-auto object-contain ml-auto"
+                        />
+                      ) : (
+                        <span className="font-serif italic text-xl text-[#102A43]">
+                          {signatureName ||
+                            selectedApp?.officialResponse?.signatureName ||
+                            selectedApp?.officialResponse?.approvedBy ||
+                            selectedApp?.assignedOfficerName}
+                        </span>
+                      )}
+                    </div>
                     <p className="font-bold text-[#102A43]">
-                      {selectedApp?.officialResponse?.approvedBy || selectedApp?.assignedOfficerName}
+                      {signatureName ||
+                        selectedApp?.officialResponse?.approvedBy ||
+                        selectedApp?.assignedOfficerName}
                     </p>
                     <p className="text-slate-500">Public Information Officer (PIO)</p>
                   </div>
@@ -468,6 +584,67 @@ function OfficerResponsesContent() {
                     />
                     Flag partial records / pending section details
                   </label>
+                </div>
+
+                {/* Officer Digital Signature Pad (Attached to Downloaded Report) */}
+                <div className="rounded-xl border border-slate-200 bg-[#F8FAFC] p-4 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <PenTool className="w-4 h-4 text-[#2563EB]" />
+                      <span className="text-xs font-bold uppercase tracking-wider text-[#102A43]">
+                        Authorized PIO Digital Signature (Stamped onto Verified Report)
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={clearSignaturePad}
+                      className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-600 hover:bg-slate-100"
+                    >
+                      <RotateCcw className="w-3 h-3" /> Clear Pad
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3 items-start">
+                    <div className="space-y-1.5">
+                      <label className="block text-xs font-semibold text-slate-700">
+                        Signing Officer Name
+                      </label>
+                      <input
+                        type="text"
+                        value={signatureName}
+                        onChange={(e) => setSignatureName(e.target.value)}
+                        placeholder="Authorized PIO Full Name"
+                        className="w-full h-10 px-3 rounded-lg border border-slate-300 bg-white text-sm font-medium text-[#102A43]"
+                      />
+                      <p className="text-[11px] text-slate-500">
+                        Appears with your official seal &amp; timestamp on downloaded Verification Reports.
+                      </p>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <label className="block text-xs font-semibold text-slate-700">
+                        Draw Handwritten Signature (Optional)
+                      </label>
+                      <canvas
+                        ref={signCanvasRef}
+                        width={340}
+                        height={88}
+                        onMouseDown={startSignDraw}
+                        onMouseMove={moveSignDraw}
+                        onMouseUp={endSignDraw}
+                        onMouseLeave={endSignDraw}
+                        onTouchStart={startSignDraw}
+                        onTouchMove={moveSignDraw}
+                        onTouchEnd={endSignDraw}
+                        className="w-full h-[88px] rounded-lg border border-dashed border-slate-300 bg-white cursor-crosshair touch-none"
+                      />
+                      {signatureImage && (
+                        <p className="text-[11px] font-semibold text-emerald-700">
+                          Handwritten signature captured for official PDF/HTML report.
+                        </p>
+                      )}
+                    </div>
+                  </div>
                 </div>
 
                 <div className="flex flex-wrap items-center justify-end gap-3 pt-4 border-t border-slate-200">

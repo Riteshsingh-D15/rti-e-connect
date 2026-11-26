@@ -13,10 +13,16 @@ export default async function CitizenApplicationsPage() {
   const store = await readStore();
   const allApps = store.applications || [];
   const isAdmin = session?.user?.role === "ADMINISTRATOR";
-  const applications =
+  const applications = (
     isAdmin || !session?.user?.id
       ? allApps
-      : allApps.filter((a) => a.citizenId === session.user.id);
+      : allApps.filter((a) => a.citizenId === session.user.id)
+  ).map((app) => {
+    if (isAdmin) return app;
+    const { internalNotes, ...citizenSafe } = app;
+    void internalNotes;
+    return citizenSafe;
+  });
 
   return (
     <RoleShell

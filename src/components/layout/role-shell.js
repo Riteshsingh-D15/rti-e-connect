@@ -24,7 +24,6 @@ export function RoleShell({
             alt=""
             fill
             sizes="(max-width: 640px) 380px, (max-width: 768px) 500px, 620px"
-            priority
             className="object-contain object-top-right filter saturate-[1.15] contrast-[1.05]"
           />
         </div>

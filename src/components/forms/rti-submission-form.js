@@ -26,6 +26,11 @@ import { Alert, Card } from "@/components/ui";
 import { Button } from "@/components/ui/button";
 import { CopyButton } from "@/components/ui/copy-button";
 import { formatDate } from "@/lib/utils";
+import { publishApplicationSync } from "@/lib/realtime-sync";
+import {
+  ROUTING_DEPARTMENTS,
+  analyzeKeywordRouting,
+} from "@/lib/routing-rules";
 
 const DRAFT_STORAGE_KEY = "rti_e_connect_draft_v1";
 
@@ -36,17 +41,7 @@ const STEPS = [
   { id: 4, title: "Review & Submit", subtitle: "Legal declaration" },
 ];
 
-const FALLBACK_DEPARTMENTS = [
-  "Public Works Department",
-  "Department of Education",
-  "Ministry of Health and Family Welfare",
-  "Power and Electricity Department",
-  "Water Supply and Sanitation",
-  "Transport Department",
-  "Municipal Corporation",
-  "Home Department / Police",
-  "Revenue and Land Records",
-];
+const FALLBACK_DEPARTMENTS = ROUTING_DEPARTMENTS.map((d) => d.name);
 
 const LANGUAGES = ["English", "Hindi", "Marathi", "Tamil", "Telugu", "Bengali", "Gujarati", "Kannada"];
 
@@ -318,6 +313,9 @@ export default function RTISubmissionForm({ initialTemplateSlug = "" }) {
         return;
       }
 
+      if (data.application) {
+        publishApplicationSync(data.application);
+      }
       setSubmittedApp(data.application);
       setSavedDraft(null);
       if (typeof window !== "undefined") {
@@ -804,6 +802,21 @@ export default function RTISubmissionForm({ initialTemplateSlug = "" }) {
                         </option>
                       ))}
                     </select>
+                    {(() => {
+                      const detected = analyzeKeywordRouting({
+                        subject: watched.subject || "",
+                        question: watched.question || "",
+                        requestedDepartment: watched.department || "",
+                      });
+                      if (detected.matchedBy !== "keyword") return null;
+                      return (
+                        <p className="mt-1.5 text-xs font-medium text-[#2563EB]">
+                          Word Lock: [{detected.matchedKeywords.join(", ")}] &rarr; Auto-routes strictly to{" "}
+                          <strong>{detected.department}</strong> (PIO:{" "}
+                          {detected.defaultOfficer?.name || "Dept Officer"}).
+                        </p>
+                      );
+                    })()}
                   </div>
 
                   <div>

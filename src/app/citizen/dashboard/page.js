@@ -49,6 +49,10 @@ export default async function CitizenDashboardPage() {
     ["Response Sent", "Completed", "Resolved"].includes(a.status)
   ).length;
 
+  const clarificationDue = applications.filter(
+    (a) => a.status === "Awaiting Clarification"
+  );
+
   // Format list items - use existing applications if available, otherwise show sample items
   const displayItems =
     applications.length > 0
@@ -120,6 +124,28 @@ export default async function CitizenDashboardPage() {
             Your RTI journey, made simpler.
           </p>
         </div>
+
+        {clarificationDue.length > 0 && (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-300 bg-amber-50/90 px-4 py-3 text-xs shadow-xs">
+            <div className="space-y-0.5">
+              <p className="font-bold text-amber-900">
+                Action Required: PIO Requested Clarification ({clarificationDue.length})
+              </p>
+              <p className="text-amber-800">
+                {clarificationDue[0].referenceNumber} — {clarificationDue[0].subject}
+              </p>
+            </div>
+            <Link
+              href={`/citizen/track?ref=${encodeURIComponent(
+                clarificationDue[0].referenceNumber
+              )}`}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-amber-600 px-3.5 py-2 font-bold text-white shadow-xs hover:bg-amber-700"
+            >
+              <span>Reply to Clarification</span>
+              <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
+          </div>
+        )}
 
         {/* 4 Stat Cards Row */}
         <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">

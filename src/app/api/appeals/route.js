@@ -1,26 +1,42 @@
 import { NextResponse } from "next/server";
 import {
-  listAppeals,
   addAppeal,
-  updateAppeal,
-  getApplicationById,
-  updateApplication,
   addAuditLog,
   addNotification,
+  getApplicationById,
+  listAppeals,
+  readStore,
+  updateAppeal,
+  updateApplication,
 } from "@/lib/data-store";
 import { appealSubmissionSchema } from "@/validations/application";
 import { requireApiAuth } from "@/lib/api-auth";
+import {
+  filterApplicationsForUser,
+  isApplicationAssignedToOfficer,
+} from "@/lib/routing-rules";
+
+export const dynamic = "force-dynamic";
 
 export async function GET(request) {
-  const { session, errorResponse } = await requireApiAuth();
+  const { userRecord, errorResponse } = await requireApiAuth();
   if (errorResponse) return errorResponse;
 
   try {
     const { searchParams } = new URL(request.url);
+    const store = await readStore();
     let appeals = await listAppeals();
 
-    if (session.user.role === "CITIZEN") {
-      appeals = appeals.filter((a) => a.citizenId === session.user.id);
+    if (userRecord.role === "CITIZEN") {
+      appeals = appeals.filter((a) => a.citizenId === userRecord.id);
+    } else if (userRecord.role === "GOVERNMENT OFFICER") {
+      const scopedApps = filterApplicationsForUser(
+        store.applications || [],
+        userRecord,
+        store.departments
+      );
+      const allowedAppIds = new Set(scopedApps.map((a) => a.id));
+      appeals = appeals.filter((a) => allowedAppIds.has(a.applicationId));
     } else {
       const citizenId = searchParams.get("citizenId");
       if (citizenId) {
@@ -28,14 +44,16 @@ export async function GET(request) {
       }
     }
 
-    return NextResponse.json(appeals);
+    return NextResponse.json(appeals, {
+      headers: { "Cache-Control": "no-store, max-age=0" },
+    });
   } catch (error) {
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
 }
 
 export async function POST(request) {
-  const { session, errorResponse } = await requireApiAuth(["CITIZEN"]);
+  const { userRecord, errorResponse } = await requireApiAuth(["CITIZEN"]);
   if (errorResponse) return errorResponse;
 
   try {
@@ -57,14 +75,13 @@ export async function POST(request) {
       );
     }
 
-    if (app.citizenId !== session.user.id) {
+    if (app.citizenId !== userRecord.id) {
       return NextResponse.json(
         { error: "You can only file appeals for your own RTI applications." },
         { status: 403 }
       );
     }
 
-    const citizenUser = session.user;
     const appealNumber = `APP-${new Date().getFullYear()}-${Math.floor(
       1000 + Math.random() * 9000
     )}`;
@@ -74,8 +91,8 @@ export async function POST(request) {
       appealNumber,
       applicationId: app.id,
       applicationReferenceNumber: app.referenceNumber,
-      citizenId: citizenUser.id,
-      citizenName: citizenUser.name,
+      citizenId: userRecord.id,
+      citizenName: userRecord.name,
       groundOfAppeal: body.groundOfAppeal,
       reliefSought: body.reliefSought,
       supportingDocuments: Array.isArray(body.supportingDocuments)
@@ -99,28 +116,30 @@ export async function POST(request) {
           id: `sh-${Date.now()}`,
           status: "Appeal Filed",
           remarks: `First Appeal ${appealNumber} preferred under Section 19(1). Ground: ${body.groundOfAppeal}`,
-          updatedBy: citizenUser.name,
+          updatedBy: userRecord.name,
           createdAt: new Date().toISOString(),
         },
       ],
     });
 
     await addAuditLog({
-      userId: citizenUser.id,
-      userName: citizenUser.name,
+      userId: userRecord.id,
+      userName: userRecord.name,
       action: "FILE_APPEAL",
       entityType: "Appeal",
       entityId: newAppeal.id,
       details: `First Appeal filed against ${app.referenceNumber}. Appeal No: ${appealNumber}.`,
     });
 
-    await addNotification({
-      userId: app.assignedOfficerId || "user-officer-1",
-      title: "First Appeal Filed",
-      message: `Citizen filed First Appeal ${appealNumber} for application ${app.referenceNumber}.`,
-      type: "warning",
-      link: `/officer/appeals`,
-    });
+    if (app.assignedOfficerId) {
+      await addNotification({
+        userId: app.assignedOfficerId,
+        title: "First Appeal Filed",
+        message: `Citizen filed First Appeal ${appealNumber} for application ${app.referenceNumber}.`,
+        type: "warning",
+        link: `/officer/appeals`,
+      });
+    }
 
     return NextResponse.json(
       { success: true, appeal: newAppeal },
@@ -133,7 +152,7 @@ export async function POST(request) {
 }
 
 export async function PATCH(request) {
-  const { session, errorResponse } = await requireApiAuth([
+  const { userRecord, errorResponse } = await requireApiAuth([
     "GOVERNMENT OFFICER",
     "ADMINISTRATOR",
   ]);
@@ -150,23 +169,45 @@ export async function PATCH(request) {
       );
     }
 
-    const updated = await updateAppeal(id, {
-      status,
-      decisionRemarks,
-      hearingDate: hearingDate || null,
-      decidedBy: session.user.name,
-    });
-
-    if (!updated) {
+    const store = await readStore();
+    const existingAppeal = (store.appeals || []).find((a) => a.id === id);
+    if (!existingAppeal) {
       return NextResponse.json(
         { error: "Appeal record not found" },
         { status: 404 }
       );
     }
 
+    if (userRecord.role === "GOVERNMENT OFFICER") {
+      const linkedApp = await getApplicationById(existingAppeal.applicationId);
+      if (
+        !linkedApp ||
+        !isApplicationAssignedToOfficer(
+          linkedApp,
+          userRecord,
+          store.departments
+        )
+      ) {
+        return NextResponse.json(
+          {
+            error:
+              "Access denied: appeal belongs to another department/officer.",
+          },
+          { status: 403 }
+        );
+      }
+    }
+
+    const updated = await updateAppeal(id, {
+      status,
+      decisionRemarks,
+      hearingDate: hearingDate || null,
+      decidedBy: userRecord.name,
+    });
+
     await addAuditLog({
-      userId: session.user.id,
-      userName: session.user.name,
+      userId: userRecord.id,
+      userName: userRecord.name,
       action: "APPEAL_DECISION",
       entityType: "Appeal",
       entityId: id,
@@ -176,7 +217,9 @@ export async function PATCH(request) {
     await addNotification({
       userId: updated.citizenId,
       title: `Appeal Order: ${status}`,
-      message: `Your First Appeal ${updated.appealNumber} status is now '${status}'. Remarks: ${decisionRemarks || "Order passed."}`,
+      message: `Your First Appeal ${updated.appealNumber} status is now '${status}'. Remarks: ${
+        decisionRemarks || "Order passed."
+      }`,
       type: status === "Allowed" ? "success" : "info",
       link: `/citizen/appeals`,
     });

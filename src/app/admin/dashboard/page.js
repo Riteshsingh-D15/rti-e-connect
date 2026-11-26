@@ -29,9 +29,15 @@ export default async function AdminDashboardPage() {
   const applications = store.applications || [];
   const departments = store.departments || [];
   const auditLogs = store.auditLogs || [];
-  const officers = users.filter(
-    (u) => u.role === "GOVERNMENT OFFICER" && u.isActive !== false
-  );
+  const officers = users
+    .filter((u) => u.role === "GOVERNMENT OFFICER" && u.isActive !== false)
+    .map((u) => ({
+      id: u.id,
+      name: u.name,
+      department: u.department || "",
+      designation: u.designation || "",
+      employeeId: u.employeeId || "",
+    }));
 
   const stats = [
     {

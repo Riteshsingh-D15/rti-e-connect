@@ -3,14 +3,18 @@ import {
   updateApplication as storeUpdateApp,
   getApplicationById,
   getApplicationByReference,
-  listApplications,
+  readStore,
   addAuditLog,
   addNotification,
   getSystemConfig,
 } from "../../lib/data-store.js";
 import { categorizeRTI } from "../ai/categorize.js";
-import { generateEmbedding } from "../ai/embeddings.js";
-import { recommendDepartment } from "../ai/department.js";
+import {
+  analyzeKeywordRouting,
+  findOfficerForDepartment,
+  getDepartmentCode,
+  normalizeDepartmentName,
+} from "../../lib/routing-rules.js";
 
 /**
  * Generates an official RTI Reference Number adhering to government formatting standards.
@@ -23,33 +27,51 @@ export function generateReferenceNumber(deptCode = "GEN") {
 }
 
 /**
- * Submits an RTI Application, automatically triggers AI categorization,
- * records initial status history, and dispatches in-app notifications.
+ * Submits an RTI Application with strict keyword-to-department & single-officer routing:
+ * e.g. "road" -> Public Works Department (PWD) -> exclusive PWD PIO only.
  */
 export async function submitRTIApplication(data, citizenUser) {
-  // 1. Run AI categorization & department recommendation
-  const aiResult = await categorizeRTI(data.subject, data.question);
+  const store = await readStore();
+  const dynamicDepartments = store.departments || [];
+  const allUsers = store.users || [];
+  const allApplications = store.applications || [];
   const sysConfig = await getSystemConfig();
 
-  // 2. Derive department code
-  const targetDept = data.department || aiResult.department;
-  const deptCode = targetDept.includes("Public Works")
-    ? "PWD"
-    : targetDept.includes("Education")
-    ? "EDU"
-    : targetDept.includes("Health")
-    ? "HLT"
-    : targetDept.includes("Power") || targetDept.includes("Electricity")
-    ? "ELEC"
-    : targetDept.includes("Water")
-    ? "WAT"
-    : targetDept.includes("Transport")
-    ? "TRN"
-    : targetDept.includes("Police") || targetDept.includes("Home")
-    ? "POL"
-    : targetDept.includes("Revenue")
-    ? "REV"
-    : "GEN";
+  // 1. Run deterministic keyword router + AI categorizer
+  const routing = analyzeKeywordRouting({
+    subject: data.subject,
+    question: data.question,
+    requestedDepartment: data.department,
+    dynamicDepartments,
+  });
+
+  const aiResult = await categorizeRTI(
+    data.subject,
+    data.question,
+    dynamicDepartments
+  );
+
+  // 2. Strict target department selection: matched words ALWAYS lock department
+  const targetDept =
+    routing.matchedBy === "keyword"
+      ? routing.department
+      : normalizeDepartmentName(data.department, dynamicDepartments) ||
+        routing.department;
+
+  const deptCode = getDepartmentCode(targetDept, dynamicDepartments);
+
+  // 3. Assign exclusively to an active PIO belonging ONLY to targetDept
+  const assignedOfficer = findOfficerForDepartment(
+    targetDept,
+    allUsers,
+    allApplications,
+    null,
+    dynamicDepartments
+  );
+
+  const assignedOfficerId = assignedOfficer?.id || null;
+  const assignedOfficerName =
+    assignedOfficer?.name || "Unassigned (Pending Dept PIO)";
 
   let referenceNumber = data.referenceNumber?.trim();
   if (referenceNumber) {
@@ -61,7 +83,7 @@ export async function submitRTIApplication(data, citizenUser) {
     referenceNumber = generateReferenceNumber(deptCode);
   }
 
-  // 3. Compute statutory response deadline (RTI Act Section 7(1): 30 days or 48h for Life & Liberty)
+  // 4. Compute statutory response deadline (30 days or 48h Life & Liberty)
   const filingDate = new Date();
   const deadlineDate = new Date(filingDate);
   const isLifeOrLiberty = Boolean(data.isLifeOrLiberty);
@@ -73,7 +95,14 @@ export async function submitRTIApplication(data, citizenUser) {
     deadlineDate.setDate(filingDate.getDate() + days);
   }
 
-  // 4. Build application object
+  const routingRemark =
+    routing.matchedKeywords.length > 0
+      ? `Matched keyword(s) [${routing.matchedKeywords.join(
+          ", "
+        )}] -> Strictly routed to ${targetDept} (${deptCode}) and assigned exclusively to ${assignedOfficerName}.`
+      : `Routed to ${targetDept} (${deptCode}) -> Assigned exclusively to ${assignedOfficerName}.`;
+
+  // 5. Build application record
   const newApp = {
     id: `app-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
     referenceNumber,
@@ -86,7 +115,7 @@ export async function submitRTIApplication(data, citizenUser) {
     citizenDistrict: data.district || "",
     subject: data.subject,
     question: data.question,
-    category: aiResult.category,
+    category: routing.category || aiResult.category,
     department: targetDept,
     governmentType: data.governmentType || "State Government",
     publicAuthority: data.publicAuthority || `${targetDept} Head Office`,
@@ -98,21 +127,23 @@ export async function submitRTIApplication(data, citizenUser) {
     filingDate: filingDate.toISOString(),
     deadlineDate: deadlineDate.toISOString(),
     internalNotes: isLifeOrLiberty
-      ? "URGENT: Filed under Section 7(1) Life or Liberty Proviso (48-hour mandatory disposal). Priority scrutiny required."
-      : "Awaiting administrative scrutinisation and allocation to designated PIO.",
-    assignedOfficerId: "user-officer-1",
-    assignedOfficerName: "Rakesh Verma",
+      ? `URGENT: 48-hour Life or Liberty Proviso (${targetDept}). Restricted exclusively to ${assignedOfficerName}.`
+      : `Exclusive jurisdiction: ${targetDept}. Assigned strictly to ${assignedOfficerName}.`,
+    assignedOfficerId,
+    assignedOfficerName,
     feePaid: true,
     createdAt: filingDate.toISOString(),
     updatedAt: filingDate.toISOString(),
     documents: data.documents || [],
     aiAnalysis: {
-      predictedCategory: aiResult.category,
-      confidence: aiResult.confidence,
-      recommendedDepartment: aiResult.department,
+      predictedCategory: routing.category || aiResult.category,
+      confidence: routing.confidence || aiResult.confidence,
+      recommendedDepartment: targetDept,
       summary: aiResult.summary,
       keywords: aiResult.keywords,
-      reasoning: aiResult.reason,
+      matchedKeywords: routing.matchedKeywords,
+      routingBasis: routing.matchedBy,
+      reasoning: routing.reasoning || aiResult.reason,
       provider: aiResult.provider,
       isSimulated: aiResult.isSimulated,
       isOverridden: false,
@@ -122,66 +153,138 @@ export async function submitRTIApplication(data, citizenUser) {
       {
         id: `sh-${Date.now()}-1`,
         status: "Submitted",
-        remarks: "RTI application filed successfully through online portal with statutory fee verification.",
+        remarks:
+          "RTI application filed successfully through online portal with statutory fee verification.",
         updatedBy: citizenUser.name || "Citizen",
         createdAt: filingDate.toISOString(),
       },
       {
         id: `sh-${Date.now()}-2`,
         status: "AI Analysis",
-        remarks: `AI Engine classified request as '${aiResult.category}' (Confidence: ${(aiResult.confidence * 100).toFixed(0)}%). Recommended department: ${aiResult.department}.`,
-        updatedBy: "AI Classifier",
+        remarks: routingRemark,
+        updatedBy: "Word-Routing Engine",
         createdAt: new Date(Date.now() + 100).toISOString(),
       },
       {
         id: `sh-${Date.now()}-3`,
         status: "Officer Assigned",
-        remarks: "Auto-routed to Public Information Officer Rakesh Verma for administrative review.",
+        remarks: assignedOfficer
+          ? `Assigned exclusively to ${assignedOfficer.name} (${targetDept}). No cross-department assignment allowed.`
+          : `Queued strictly for ${targetDept} (awaiting PIO appointment in this department).`,
         updatedBy: "Nodal Routing Desk",
         createdAt: new Date(Date.now() + 200).toISOString(),
       },
     ],
   };
 
-  // 5. Save to data store
   await storeAddApp(newApp);
 
-  // 6. Audit log
   await addAuditLog({
     userId: citizenUser.id || "user-citizen-1",
     userName: citizenUser.name || "Citizen",
     action: "SUBMIT_RTI",
     entityType: "RTIApplication",
     entityId: newApp.id,
-    details: `Filed RTI ${referenceNumber}: ${data.subject.slice(0, 60)}...`,
+    details: `Filed RTI ${referenceNumber} -> ${targetDept} -> Officer: ${assignedOfficerName}.`,
     ipAddress: "127.0.0.1",
   });
 
-  // 7. Notify Citizen
   await addNotification({
     userId: newApp.citizenId,
     title: "RTI Application Filed Successfully",
-    message: `Your RTI application has been registered with Reference Number ${referenceNumber}. Statutory reply deadline is 30 days.`,
+    message: `Reference ${referenceNumber} registered and routed exclusively to ${targetDept} (${assignedOfficerName}).`,
     type: "success",
     link: `/citizen/track?ref=${referenceNumber}`,
   });
 
-  // 8. Notify Officer
-  await addNotification({
-    userId: "user-officer-1",
-    title: "New RTI Application Assigned",
-    message: `Application ${referenceNumber} (${aiResult.category}) has been assigned to your desk.`,
-    type: "info",
-    link: `/officer/applications`,
-  });
+  // Notify ONLY the assigned officer in the target department
+  if (assignedOfficer?.id) {
+    await addNotification({
+      userId: assignedOfficer.id,
+      title: `New ${deptCode} RTI Assigned`,
+      message: `${referenceNumber}: "${data.subject.slice(0, 60)}" matched ${
+        routing.matchedKeywords.length
+          ? `words [${routing.matchedKeywords.slice(0, 3).join(", ")}]`
+          : targetDept
+      }.`,
+      type: isLifeOrLiberty ? "warning" : "info",
+      link: `/officer/applications?id=${newApp.id}`,
+    });
+  }
 
   return newApp;
 }
 
 /**
+ * Transfers an RTI application strictly to another department AND assigns
+ * exclusively that target department's designated officer.
+ */
+export async function transferApplicationToDepartment(
+  app,
+  targetDepartmentRaw,
+  actorUser,
+  remarksOverride = null
+) {
+  const store = await readStore();
+  const dynamicDepartments = store.departments || [];
+  const canonicalTarget =
+    normalizeDepartmentName(targetDepartmentRaw, dynamicDepartments) ||
+    targetDepartmentRaw;
+
+  const targetOfficer = findOfficerForDepartment(
+    canonicalTarget,
+    store.users || [],
+    store.applications || [],
+    null,
+    dynamicDepartments
+  );
+
+  const historyRemark =
+    remarksOverride ||
+    `Transferred to ${canonicalTarget} under Section 6(3) of RTI Act, 2005 -> Reassigned exclusively to ${
+      targetOfficer?.name || "Department PIO Desk"
+    }.`;
+
+  const updated = await storeUpdateApp(app.id, {
+    department: canonicalTarget,
+    assignedOfficerId: targetOfficer?.id || null,
+    assignedOfficerName:
+      targetOfficer?.name || `Unassigned (${canonicalTarget} PIO)`,
+    status: "Transferred",
+    statusHistory: [
+      ...(app.statusHistory || []),
+      {
+        id: `sh-${Date.now()}`,
+        status: "Transferred",
+        remarks: historyRemark,
+        updatedBy: actorUser.name,
+        createdAt: new Date().toISOString(),
+      },
+    ],
+  });
+
+  if (targetOfficer?.id) {
+    await addNotification({
+      userId: targetOfficer.id,
+      title: "Section 6(3) Transfer Assigned to Your Dept",
+      message: `${app.referenceNumber} has been transferred to ${canonicalTarget} and assigned to your desk.`,
+      type: "info",
+      link: `/officer/applications?id=${app.id}`,
+    });
+  }
+
+  return { updated, targetDepartment: canonicalTarget, targetOfficer };
+}
+
+/**
  * Updates application status, adds status history entry, and notifies citizen.
  */
-export async function updateApplicationStatus(id, newStatus, remarks, officerUser) {
+export async function updateApplicationStatus(
+  id,
+  newStatus,
+  remarks,
+  officerUser
+) {
   const app = await getApplicationById(id);
   if (!app) throw new Error("Application not found");
 
@@ -198,7 +301,6 @@ export async function updateApplicationStatus(id, newStatus, remarks, officerUse
     statusHistory: [...(app.statusHistory || []), newHistoryEntry],
   });
 
-  // Audit log
   await addAuditLog({
     userId: officerUser.id,
     userName: officerUser.name,
@@ -208,11 +310,12 @@ export async function updateApplicationStatus(id, newStatus, remarks, officerUse
     details: `Status updated to ${newStatus}. Remarks: ${remarks || "None"}`,
   });
 
-  // Notify Citizen
   await addNotification({
     userId: app.citizenId,
     title: `RTI Status Updated: ${newStatus}`,
-    message: `Your application ${app.referenceNumber} is now marked as '${newStatus}'. Remarks: ${remarks || "Under official processing."}`,
+    message: `Your application ${app.referenceNumber} is now marked as '${newStatus}'. Remarks: ${
+      remarks || "Under official processing."
+    }`,
     type: newStatus === "Response Sent" ? "success" : "info",
     link: `/citizen/track?ref=${app.referenceNumber}`,
   });

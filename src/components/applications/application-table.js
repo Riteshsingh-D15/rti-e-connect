@@ -2,9 +2,13 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { Clock, ExternalLink, FileText, Flame, Search, X } from "lucide-react";
+import { Clock, Download, ExternalLink, FileText, Flame, Search, X } from "lucide-react";
 import { StatusBadge, EmptyState } from "@/components/ui";
 import { CopyButton } from "@/components/ui/copy-button";
+import {
+  downloadVerifiedReport,
+  isOfficerVerificationCompleted,
+} from "@/lib/report-download";
 
 export function getStatusBadge(status) {
   switch (status) {
@@ -268,17 +272,38 @@ export function ApplicationTable({ rows = [], isOfficer = false, showFilters = t
                           ) : null}
                         </td>
                         <td className="px-5 py-4 text-right align-top">
-                          <Link
-                            href={
-                              isOfficer
-                                ? `/officer/responses?id=${row.id}`
-                                : `/citizen/track?ref=${row.referenceNumber}`
-                            }
-                            className="inline-flex items-center gap-1.5 rounded-xl bg-blue-50 px-3 py-1.5 text-xs font-bold text-[#2563EB] shadow-2xs transition hover:-translate-y-0.5 hover:bg-[#2563EB] hover:text-white"
-                          >
-                            {isOfficer ? "Review & Respond" : "Track"}{" "}
-                            <ExternalLink className="h-3 w-3" />
-                          </Link>
+                          <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+                            {isOfficerVerificationCompleted(row) && (
+                              <button
+                                type="button"
+                                onClick={() => downloadVerifiedReport(row)}
+                                className="inline-flex items-center gap-1 rounded-xl border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs font-bold text-emerald-800 shadow-2xs transition hover:bg-emerald-600 hover:text-white"
+                                title="Download Verified Officer Report"
+                              >
+                                <Download className="h-3 w-3" />
+                                Report
+                              </button>
+                            )}
+                            <Link
+                              href={
+                                isOfficer
+                                  ? `/officer/responses?id=${row.id}`
+                                  : `/citizen/track?ref=${row.referenceNumber}`
+                              }
+                              className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold shadow-2xs transition hover:-translate-y-0.5 ${
+                                !isOfficer && row.status === "Awaiting Clarification"
+                                  ? "bg-amber-500 text-white hover:bg-amber-600"
+                                  : "bg-blue-50 text-[#2563EB] hover:bg-[#2563EB] hover:text-white"
+                              }`}
+                            >
+                              {isOfficer
+                                ? "Review & Respond"
+                                : row.status === "Awaiting Clarification"
+                                ? "Reply Clarification"
+                                : "Track"}{" "}
+                              <ExternalLink className="h-3 w-3" />
+                            </Link>
+                          </div>
                         </td>
                       </tr>
                     );
@@ -328,17 +353,37 @@ export function ApplicationTable({ rows = [], isOfficer = false, showFilters = t
                         <Clock className="h-3 w-3" /> {sla.label}
                       </div>
                     </div>
-                    <Link
-                      href={
-                        isOfficer
-                          ? `/officer/responses?id=${row.id}`
-                          : `/citizen/track?ref=${row.referenceNumber}`
-                      }
-                      className="inline-flex items-center gap-1 rounded-xl bg-[#102A43] px-3 py-1.5 text-xs font-bold text-white shadow-xs"
-                    >
-                      {isOfficer ? "Review" : "Track"}{" "}
-                      <ExternalLink className="h-3 w-3" />
-                    </Link>
+                    <div className="flex items-center gap-1.5">
+                      {isOfficerVerificationCompleted(row) && (
+                        <button
+                          type="button"
+                          onClick={() => downloadVerifiedReport(row)}
+                          className="inline-flex items-center gap-1 rounded-xl border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs font-bold text-emerald-800 shadow-2xs"
+                        >
+                          <Download className="h-3 w-3" />
+                          Report
+                        </button>
+                      )}
+                      <Link
+                        href={
+                          isOfficer
+                            ? `/officer/responses?id=${row.id}`
+                            : `/citizen/track?ref=${row.referenceNumber}`
+                        }
+                        className={`inline-flex items-center gap-1 rounded-xl px-3 py-1.5 text-xs font-bold shadow-xs ${
+                          !isOfficer && row.status === "Awaiting Clarification"
+                            ? "bg-amber-500 text-white hover:bg-amber-600"
+                            : "bg-[#102A43] text-white"
+                        }`}
+                      >
+                        {isOfficer
+                          ? "Review"
+                          : row.status === "Awaiting Clarification"
+                          ? "Reply Now"
+                          : "Track"}{" "}
+                        <ExternalLink className="h-3 w-3" />
+                      </Link>
+                    </div>
                   </div>
                 </div>
               );

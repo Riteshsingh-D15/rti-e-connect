@@ -1,4 +1,7 @@
-import { recommendDepartment } from "./department.js";
+import {
+  analyzeKeywordRouting,
+  departmentsMatch,
+} from "../../lib/routing-rules.js";
 
 const STOP_WORDS = new Set([
   "the", "and", "for", "with", "that", "this", "from", "into", "under", "details",
@@ -18,7 +21,7 @@ function tokenize(text = "") {
 }
 
 function jaccard(setA, setB) {
-  if (!setA.size || !setB.size) return 0;
+  if (!setA.size || !setB.size) return { score: 0, shared: [] };
   let intersection = 0;
   const shared = [];
   for (const token of setA) {
@@ -31,21 +34,9 @@ function jaccard(setA, setB) {
   return { score: union ? intersection / union : 0, shared };
 }
 
-function isDepartmentMatch(deptA = "", deptB = "") {
-  const a = deptA.toLowerCase().replace(/department|ministry of|and/g, "").trim();
-  const b = deptB.toLowerCase().replace(/department|ministry of|and/g, "").trim();
-  if (!a || !b) return true;
-  if (a.includes(b) || b.includes(a)) return true;
-  const tokensA = tokenize(deptA);
-  const tokensB = tokenize(deptB);
-  for (const t of tokensA) {
-    if (tokensB.has(t)) return true;
-  }
-  return false;
-}
-
 /**
- * Computes all Top 5 Admin AI Intelligence metrics & action plans in pure Node.js.
+ * Computes all Top 5 Admin AI Intelligence metrics & action plans in pure Node.js,
+ * strictly enforcing intra-department officer boundaries (no cross-department PIO assignments).
  */
 export function analyzeAdminIntelligence({ store, summary }) {
   const applications = Array.isArray(store?.applications) ? store.applications : [];
@@ -58,11 +49,17 @@ export function analyzeAdminIntelligence({ store, summary }) {
     (u) => u.role === "GOVERNMENT OFFICER" && u.isActive !== false
   );
 
-  const closedStatuses = new Set(["Response Sent", "Completed", "Withdrawn", "Resolved"]);
+  const closedStatuses = new Set([
+    "Response Sent",
+    "Completed",
+    "Withdrawn",
+    "Resolved",
+    "Rejected with Reason",
+  ]);
   const activeApps = applications.filter((a) => !closedStatuses.has(a.status));
 
   // ------------------------------------------------------------------
-  // 1. AI Smart PIO Workload Balancer
+  // 1. Strict Intra-Department PIO Workload Balancer
   // ------------------------------------------------------------------
   const loadByOfficer = new Map();
   for (const off of officers) {
@@ -90,62 +87,83 @@ export function analyzeAdminIntelligence({ store, summary }) {
     .sort((a, b) => b.activeCount - a.activeCount);
 
   const rebalanceRecommendations = [];
-  if (officers.length >= 2) {
-    // Working copy of mutable counts to simulate fair distribution
-    const simCounts = new Map(officerStats.map((o) => [o.officerId, o.activeCount]));
+  const simCounts = new Map(
+    officerStats.map((o) => [o.officerId, o.activeCount])
+  );
 
-    // Check unassigned active apps first
-    for (const app of activeApps) {
-      if (!app.assignedOfficerId || !simCounts.has(app.assignedOfficerId)) {
-        const candidate = [...officers].sort((a, b) => {
-          const deptMatchA = isDepartmentMatch(app.department, a.department) ? -2 : 0;
-          const deptMatchB = isDepartmentMatch(app.department, b.department) ? -2 : 0;
-          return (simCounts.get(a.id) + deptMatchA) - (simCounts.get(b.id) + deptMatchB);
-        })[0];
-        if (candidate) {
-          rebalanceRecommendations.push({
-            appId: app.id,
-            referenceNumber: app.referenceNumber,
-            subject: app.subject,
-            department: app.department,
-            fromOfficerId: app.assignedOfficerId || "",
-            fromOfficerName: app.assignedOfficerName || "Unassigned",
-            toOfficerId: candidate.id,
-            toOfficerName: candidate.name,
-            reason: `Unassigned open filing routed to ${candidate.name} (${simCounts.get(candidate.id)} active cases).`,
-          });
-          simCounts.set(candidate.id, simCounts.get(candidate.id) + 1);
-        }
-      }
-    }
-
-    // Balance overloaded officers
-    const sortedOverloaded = Array.from(loadByOfficer.values()).sort(
-      (a, b) => b.activeCount - a.activeCount
+  // Only recommend officers who match app.department! Never assign cross-department work.
+  for (const app of activeApps) {
+    const deptOfficers = officers.filter((o) =>
+      departmentsMatch(o.department, app.department, departments)
     );
-    for (const src of sortedOverloaded) {
-      const currentLoad = simCounts.get(src.officerId) || 0;
-      const leastLoaded = [...officers].sort(
+    if (deptOfficers.length === 0) continue;
+
+    const currentAssignedOfficer = officers.find(
+      (o) => o.id === app.assignedOfficerId
+    );
+    const hasCrossDeptAnomaly =
+      !currentAssignedOfficer ||
+      !departmentsMatch(
+        currentAssignedOfficer.department,
+        app.department,
+        departments
+      );
+
+    if (hasCrossDeptAnomaly) {
+      const target = [...deptOfficers].sort(
         (a, b) => (simCounts.get(a.id) || 0) - (simCounts.get(b.id) || 0)
       )[0];
+      if (target) {
+        rebalanceRecommendations.push({
+          appId: app.id,
+          referenceNumber: app.referenceNumber,
+          subject: app.subject,
+          department: app.department,
+          fromOfficerId: app.assignedOfficerId || "",
+          fromOfficerName: app.assignedOfficerName || "Unassigned",
+          toOfficerId: target.id,
+          toOfficerName: target.name,
+          reason: `Cross-department fix: Assigned strictly to ${target.name} (${app.department}).`,
+        });
+        simCounts.set(target.id, (simCounts.get(target.id) || 0) + 1);
+      }
+    }
+  }
 
-      if (leastLoaded && currentLoad - (simCounts.get(leastLoaded.id) || 0) >= 2) {
-        const movable = src.cases.find((c) => c.status !== "Draft Prepared") || src.cases[0];
-        if (movable && !rebalanceRecommendations.some((r) => r.appId === movable.id)) {
-          rebalanceRecommendations.push({
-            appId: movable.id,
-            referenceNumber: movable.referenceNumber,
-            subject: movable.subject,
-            department: movable.department,
-            fromOfficerId: src.officerId,
-            fromOfficerName: src.name,
-            toOfficerId: leastLoaded.id,
-            toOfficerName: leastLoaded.name,
-            reason: `${src.name} carries ${currentLoad} active filings vs. ${leastLoaded.name} (${simCounts.get(leastLoaded.id)} active).`,
-          });
-          simCounts.set(src.officerId, currentLoad - 1);
-          simCounts.set(leastLoaded.id, (simCounts.get(leastLoaded.id) || 0) + 1);
-        }
+  // Balance only between multiple officers INSIDE the same department
+  const deptGroups = new Map();
+  for (const off of officers) {
+    const key = (off.department || "").toLowerCase();
+    if (!deptGroups.has(key)) deptGroups.set(key, []);
+    deptGroups.get(key).push(off);
+  }
+
+  for (const groupOfficers of deptGroups.values()) {
+    if (groupOfficers.length < 2) continue;
+    const sorted = [...groupOfficers].sort(
+      (a, b) => (simCounts.get(b.id) || 0) - (simCounts.get(a.id) || 0)
+    );
+    const busiest = sorted[0];
+    const lightest = sorted[sorted.length - 1];
+    const diff = (simCounts.get(busiest.id) || 0) - (simCounts.get(lightest.id) || 0);
+    if (diff >= 2) {
+      const movable =
+        loadByOfficer.get(busiest.id)?.cases.find((c) => c.status !== "Draft Prepared") ||
+        loadByOfficer.get(busiest.id)?.cases[0];
+      if (movable && !rebalanceRecommendations.some((r) => r.appId === movable.id)) {
+        rebalanceRecommendations.push({
+          appId: movable.id,
+          referenceNumber: movable.referenceNumber,
+          subject: movable.subject,
+          department: movable.department,
+          fromOfficerId: busiest.id,
+          fromOfficerName: busiest.name,
+          toOfficerId: lightest.id,
+          toOfficerName: lightest.name,
+          reason: `Same-dept balance inside ${movable.department}: ${busiest.name} (${simCounts.get(
+            busiest.id
+          )}) vs. ${lightest.name} (${simCounts.get(lightest.id)}).`,
+        });
       }
     }
   }
@@ -192,7 +210,13 @@ export function analyzeAdminIntelligence({ store, summary }) {
 
       riskScore = Math.min(99, Math.max(12, riskScore));
       const riskLevel =
-        riskScore >= 80 ? "Critical" : riskScore >= 55 ? "High" : riskScore >= 35 ? "Moderate" : "Low";
+        riskScore >= 80
+          ? "Critical"
+          : riskScore >= 55
+          ? "High"
+          : riskScore >= 35
+          ? "Moderate"
+          : "Low";
 
       return {
         appId: app.id,
@@ -210,7 +234,7 @@ export function analyzeAdminIntelligence({ store, summary }) {
     .sort((a, b) => b.riskScore - a.riskScore);
 
   // ------------------------------------------------------------------
-  // 3. AI Duplicate & Section 6(3) Misrouting Detector
+  // 3. AI Duplicate & Keyword Misrouting Detector
   // ------------------------------------------------------------------
   const tokenMap = applications.map((app) => ({
     app,
@@ -254,11 +278,17 @@ export function analyzeAdminIntelligence({ store, summary }) {
 
   const misroutedCases = [];
   for (const app of activeApps) {
-    const rec = recommendDepartment(`${app.subject || ""} ${app.question || ""}`, app.category);
+    const rec = analyzeKeywordRouting({
+      subject: app.subject || "",
+      question: app.question || "",
+      category: app.category,
+      dynamicDepartments: departments,
+    });
     if (
+      rec.matchedBy === "keyword" &&
       rec.confidence >= 0.78 &&
       rec.department &&
-      !isDepartmentMatch(app.department, rec.department)
+      !departmentsMatch(app.department, rec.department, departments)
     ) {
       misroutedCases.push({
         appId: app.id,
@@ -316,7 +346,6 @@ export function analyzeAdminIntelligence({ store, summary }) {
   // ------------------------------------------------------------------
   const actorCounts = new Map();
   const transferEvents = [];
-  const configEvents = [];
   const overrideEvents = [];
 
   for (const log of auditLogs) {
@@ -324,8 +353,6 @@ export function analyzeAdminIntelligence({ store, summary }) {
     actorCounts.set(actor, (actorCounts.get(actor) || 0) + 1);
     if (log.action === "TRANSFER_SECTION_6_3" || log.action === "AI_TRANSFER_SECTION_6_3") {
       transferEvents.push(log);
-    } else if (log.action === "UPDATE_SETTINGS" || log.action === "SETTINGS_UPDATED") {
-      configEvents.push(log);
     } else if (log.action === "VERIFY_AI_CLASSIFICATION") {
       overrideEvents.push(log);
     }
@@ -345,14 +372,14 @@ export function analyzeAdminIntelligence({ store, summary }) {
     auditAnomalies.push({
       severity: "Info",
       title: `Repeated Section 6(3) Transfers (${transferEvents.length})`,
-      detail: "Multiple inter-departmental transfers suggest enabling stricter citizen intake department guidance.",
+      detail: "Multiple inter-departmental transfers suggest refining keyword rules.",
     });
   }
   if (overrideEvents.length >= 2) {
     auditAnomalies.push({
       severity: "Low",
       title: `AI Classification Overrides (${overrideEvents.length})`,
-      detail: "Officers manually corrected AI department routing; consider retraining keywords or adjusting similarity cutoff.",
+      detail: "Officers manually adjusted AI routing; consider adding custom department keywords.",
     });
   }
   if (slaRiskCases.filter((c) => c.riskLevel === "Critical").length > 0) {
@@ -360,34 +387,36 @@ export function analyzeAdminIntelligence({ store, summary }) {
     auditAnomalies.push({
       severity: "High",
       title: `${critCount} Critical SLA Breach Alert(s)`,
-      detail: "Immediate administrative escalation recommended to prevent Section 20 penalty exposure.",
+      detail: "Immediate escalation recommended to prevent Section 20 penalty exposure.",
     });
   }
   if (auditAnomalies.length === 0) {
     auditAnomalies.push({
       severity: "Healthy",
-      title: "Clean Governance & Security Posture",
-      detail: "No irregular mass modifications, unauthorized overrides, or abnormal off-hour bursts detected.",
+      title: "Clean Governance & Jurisdiction Isolation",
+      detail: "Zero cross-department leakage or abnormal security events detected.",
     });
   }
 
-  const highRiskCount = slaRiskCases.filter((c) => c.riskLevel === "Critical" || c.riskLevel === "High").length;
+  const highRiskCount = slaRiskCases.filter(
+    (c) => c.riskLevel === "Critical" || c.riskLevel === "High"
+  ).length;
   const topBottleneckDept = proactiveDisclosures[0]?.department || "Public Works Department";
 
   const executiveBriefing = {
     generatedAt: new Date(nowMs).toISOString(),
     headline: `Executive Governance Brief — ${summary?.statutoryComplianceRate ?? 100}% Statutory SLA Compliance`,
     paragraphs: [
-      `Out of ${applications.length} total RTI filings across ${departments.length} registered authorities, ${activeApps.length} remain open in active processing and ${summary?.responded || 0} have received official PIO responses (avg turnaround: ${summary?.avgProcessingTimeDays ?? 0} days).`,
+      `Out of ${applications.length} total RTI filings across ${departments.length} keyword-routed authorities, ${activeApps.length} remain open in active processing and ${summary?.responded || 0} have received official PIO responses (avg turnaround: ${summary?.avgProcessingTimeDays ?? 0} days).`,
       `${highRiskCount} active application(s) currently carry Critical or High SLA breach risk. ${topBottleneckDept} accounts for the highest concentration (${proactiveDisclosures[0]?.filingCount || 0} filings, ${proactiveDisclosures[0]?.sharePercent || 0}% share).`,
       rebalanceRecommendations.length > 0
-        ? `AI Workload Analysis identified ${rebalanceRecommendations.length} recommended PIO reassignment(s) and ${misroutedCases.length} potential Section 6(3) misrouted case(s) ready for one-click administrative action.`
-        : `PIO queues are currently well balanced across active officers (${misroutedCases.length} misrouted cases flagged).`,
+        ? `Word-Routing Diagnostics identified ${rebalanceRecommendations.length} jurisdiction alignment action(s) and ${misroutedCases.length} keyword misrouted case(s) ready for one-click fix.`
+        : `All active RTIs are strictly aligned to their matched department officers (${misroutedCases.length} misrouted cases flagged).`,
     ],
     actionItems: [
       rebalanceRecommendations.length > 0
-        ? `Apply ${rebalanceRecommendations.length} AI workload rebalance move(s) to clear bottlenecked PIO queues.`
-        : "Maintain current PIO allocation balance across active authorities.",
+        ? `Apply ${rebalanceRecommendations.length} strict department-officer alignment update(s).`
+        : "Word-to-officer routing is strictly aligned with zero cross-department leakage.",
       proactiveDisclosures[0]
         ? `Direct ${proactiveDisclosures[0].department} to publish "${proactiveDisclosures[0].recommendedDataset}" under Section 4(1)(b).`
         : "Continue periodic Section 4 proactive disclosures.",

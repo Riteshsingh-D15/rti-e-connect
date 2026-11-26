@@ -1,6 +1,6 @@
 import CredentialsProvider from "next-auth/providers/credentials";
 import bcrypt from "bcryptjs";
-import { getUserByEmail } from "@/lib/data-store";
+import { getUserByEmail, getUserById } from "@/lib/data-store";
 import { getServerSession } from "next-auth";
 
 export const authOptions = {
@@ -64,10 +64,13 @@ export const authOptions = {
     },
     async session({ session, token }) {
       if (session?.user) {
-        session.user.id = token.id || token.sub;
-        session.user.role = token.role;
-        session.user.department = token.department || "";
-        session.user.designation = token.designation || "";
+        const userId = token.id || token.sub;
+        const freshUser = await getUserById(userId).catch(() => null);
+        session.user.id = userId;
+        session.user.role = freshUser?.role || token.role;
+        session.user.department = freshUser?.department ?? token.department ?? "";
+        session.user.designation =
+          freshUser?.designation ?? token.designation ?? "";
       }
       return session;
     },

@@ -1,5 +1,5 @@
 /**
- * Curated Section 6(1) RTI filing templates for common Indian citizen queries.
+ * Curated Section 6(1) RTI filing templates mapped to canonical word-routed departments.
  * Shared between the interactive landing helper and the multi-step filing form.
  */
 
@@ -19,11 +19,11 @@ export const RTI_TEMPLATES = [
   },
   {
     slug: "ration-pds",
-    badge: "Food & Civil Supplies",
+    badge: "Revenue & PDS",
     title: "Ration Card / PDS Allocation Delay",
-    department: "Revenue and Land Records",
+    department: "Revenue and Land Records Department",
     governmentType: "State Government",
-    publicAuthority: "District Food, Civil Supplies & Consumer Protection Officer",
+    publicAuthority: "District Collectorate & Food Civil Supplies Office",
     subject: "Reason for pending ration card verification & Fair Price Shop stock log",
     question:
       "Under Section 6(1) of the RTI Act, 2005, please furnish: (1) Current processing status and file notings for my pending BPL/Priority Ration Card renewal application; (2) Monthly foodgrain allotment and POS distribution register of Fair Price Shop No. 42 for the last 6 months; (3) Name and designation of the officer responsible for field verification.",
@@ -34,7 +34,7 @@ export const RTI_TEMPLATES = [
     slug: "hospital-stock",
     badge: "Healthcare",
     title: "Hospital Medicine Stock & Duty Roster",
-    department: "Ministry of Health and Family Welfare",
+    department: "Health and Family Welfare Department",
     governmentType: "State Government",
     publicAuthority: "Medical Superintendent, District Civil Hospital",
     subject: "Essential drug availability ledger & emergency duty roster details",
@@ -47,9 +47,9 @@ export const RTI_TEMPLATES = [
     slug: "scholarship-status",
     badge: "Education",
     title: "Scholarship / Fee Reimbursement Status",
-    department: "Department of Education",
+    department: "Education Department",
     governmentType: "State Government",
-    publicAuthority: "Directorate of Higher & Technical Education",
+    publicAuthority: "Directorate of School & Higher Education",
     subject: "Disbursement status & verification timeline for state merit scholarship",
     question:
       "Under Section 6(1) of the RTI Act, 2005, please provide: (1) Date-wise movement and current approval status of post-matric scholarship applications verified by our district for Academic Year 2025-26; (2) Total sanctioned budget vs actual DBT amount disbursed to student bank accounts so far; (3) Reason for delay if applications verified more than 45 days ago remain pending.",

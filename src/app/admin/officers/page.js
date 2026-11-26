@@ -25,12 +25,22 @@ export default function AdminOfficersPage() {
   const [form, setForm] = useState({
     name: "",
     email: "",
-    password: "password123",
+    password: "",
     phone: "",
     department: "Public Works Department",
     designation: "Public Information Officer (PIO)",
     employeeId: "",
   });
+  const [generatedSecretNotice, setGeneratedSecretNotice] = useState("");
+
+  const generateStrongTempPassword = () => {
+    const charset = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#%";
+    const buf = new Uint32Array(12);
+    window.crypto.getRandomValues(buf);
+    const pwd = Array.from(buf, (n) => charset[n % charset.length]).join("");
+    setForm((p) => ({ ...p, password: pwd }));
+    setGeneratedSecretNotice(pwd);
+  };
 
   const [saving, setSaving] = useState(false);
   const [updatingId, setUpdatingId] = useState("");
@@ -92,10 +102,11 @@ export default function AdminOfficersPage() {
       } else {
         setOfficers((prev) => [data.user, ...prev]);
         setModalOpen(false);
+        setGeneratedSecretNotice("");
         setForm({
           name: "",
           email: "",
-          password: "password123",
+          password: "",
           phone: "",
           department: departments[0] || "Public Works Department",
           designation: "Public Information Officer (PIO)",
@@ -103,7 +114,7 @@ export default function AdminOfficersPage() {
         });
         setFeedback({
           type: "success",
-          message: `Appointed ${data.user.name} (${data.user.employeeId}) as PIO.`,
+          message: `Appointed ${data.user.name} (${data.user.employeeId}) as PIO. Credentials are encrypted via bcrypt and cannot be viewed again.`,
         });
       }
     } catch {
@@ -354,18 +365,40 @@ export default function AdminOfficersPage() {
                     className="w-full h-10 px-3 rounded-lg border border-slate-300 text-sm"
                   />
                 </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Initial Password <span className="text-red-500">*</span>
-                  </label>
+                <div className="sm:col-span-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
+                    <label className="block text-xs font-semibold text-slate-700">
+                      One-Time Initial Password <span className="text-red-500">*</span>
+                    </label>
+                    <button
+                      type="button"
+                      onClick={generateStrongTempPassword}
+                      className="text-[11px] font-semibold text-[#2563EB] hover:underline"
+                    >
+                      Generate Strong Temp Password
+                    </button>
+                  </div>
                   <input
                     required
                     type="password"
-                    minLength={6}
+                    minLength={8}
+                    autoComplete="new-password"
                     value={form.password}
-                    onChange={(e) => setForm((p) => ({ ...p, password: e.target.value }))}
+                    placeholder="Minimum 8 characters (stored as irreversible bcrypt hash)"
+                    onChange={(e) => {
+                      setGeneratedSecretNotice("");
+                      setForm((p) => ({ ...p, password: e.target.value }));
+                    }}
                     className="w-full h-10 px-3 rounded-lg border border-slate-300 text-sm"
                   />
+                  {generatedSecretNotice && (
+                    <p className="mt-1 text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded px-2 py-1 font-mono">
+                      Copy now (shown once only): {generatedSecretNotice}
+                    </p>
+                  )}
+                  <p className="mt-1 text-[11px] text-slate-500">
+                    Security policy: Passwords are encrypted via bcrypt upon creation and can never be viewed by Admins afterwards.
+                  </p>
                 </div>
               </div>
 

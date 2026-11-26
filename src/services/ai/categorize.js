@@ -1,9 +1,10 @@
-import { recommendDepartment, DEPARTMENT_MAPPINGS } from "./department.js";
+import { analyzeKeywordRouting, normalizeDepartmentName } from "../../lib/routing-rules.js";
+import { DEPARTMENT_MAPPINGS } from "./department.js";
 
 export const RTI_CATEGORIES = [
+  "Public Infrastructure",
   "Education",
   "Healthcare",
-  "Public Infrastructure",
   "Electricity",
   "Water Supply",
   "Transportation",
@@ -18,33 +19,29 @@ export const RTI_CATEGORIES = [
 ];
 
 /**
- * Analyzes an RTI application and generates structured categorization, summary, keywords,
- * department recommendation, and confidence score.
- *
- * @param {string} subject - RTI Subject
- * @param {string} question - Detailed RTI Question
- * @returns {Promise<{
- *   category: string,
- *   department: string,
- *   keywords: string[],
- *   summary: string,
- *   confidence: number,
- *   reason: string,
- *   provider: string,
- *   isSimulated: boolean
- * }>}
+ * Analyzes an RTI application and generates structured categorization, summary,
+ * matched routing keywords, exclusive department recommendation, and confidence score.
  */
-export async function categorizeRTI(subject = "", question = "") {
+export async function categorizeRTI(
+  subject = "",
+  question = "",
+  dynamicDepartments = []
+) {
   const fullText = `${subject}\n${question}`.trim();
+  const keywordRouting = analyzeKeywordRouting({
+    subject,
+    question,
+    dynamicDepartments,
+  });
 
-  // 1. Google Gemini Provider if available
+  // 1. Google Gemini Provider if available (with strict keyword override protection)
   if (process.env.GEMINI_API_KEY) {
     try {
       const prompt = `You are an expert Indian Right to Information (RTI Act 2005) administrative classifier.
 Analyze the following citizen RTI request and return ONLY a valid JSON object with these exact keys:
 {
-  "category": "One of: Education, Healthcare, Public Infrastructure, Electricity, Water Supply, Transportation, Municipal Administration, Police, Revenue and Land Records, Agriculture, Environment, Employment, Finance, Other",
-  "department": "Name of the competent Indian government department",
+  "category": "One of: Public Infrastructure, Education, Healthcare, Electricity, Water Supply, Transportation, Municipal Administration, Police, Revenue and Land Records, Other",
+  "department": "One of the canonical Indian departments: Public Works Department, Education Department, Health and Family Welfare Department, Electricity and Power Department, Water Supply and Sanitation Department, Transport Department, Municipal Administration and Urban Development, Home / Police Department, Revenue and Land Records Department",
   "keywords": ["Keyword1", "Keyword2"],
   "summary": "A concise 1-sentence summary of the requested government records",
   "confidence": 0.95,
@@ -71,24 +68,48 @@ RTI Query: ${question}`;
         const rawJson = data.candidates?.[0]?.content?.parts?.[0]?.text;
         if (rawJson) {
           const parsed = JSON.parse(rawJson);
+          const strictDept =
+            keywordRouting.matchedBy === "keyword"
+              ? keywordRouting.department
+              : normalizeDepartmentName(parsed.department, dynamicDepartments) ||
+                keywordRouting.department;
+
           return {
-            category: parsed.category || "Other",
-            department: parsed.department || "Municipal Administration and Urban Development",
-            keywords: Array.isArray(parsed.keywords) ? parsed.keywords : ["RTI", "Public Record"],
+            category:
+              keywordRouting.matchedBy === "keyword"
+                ? keywordRouting.category
+                : parsed.category || keywordRouting.category || "Other",
+            department: strictDept,
+            matchedKeywords: keywordRouting.matchedKeywords,
+            matchedBy: keywordRouting.matchedBy,
+            keywords: Array.isArray(parsed.keywords)
+              ? parsed.keywords
+              : keywordRouting.matchedKeywords.length
+              ? keywordRouting.matchedKeywords
+              : ["RTI", "Public Record"],
             summary: parsed.summary || subject,
-            confidence: typeof parsed.confidence === "number" ? parsed.confidence : 0.92,
-            reason: parsed.reason || "Classified via Gemini AI LLM engine.",
-            provider: "Google Gemini 1.5 Flash (Cloud LLM)",
+            confidence:
+              typeof parsed.confidence === "number"
+                ? parsed.confidence
+                : keywordRouting.confidence,
+            reason:
+              keywordRouting.matchedBy === "keyword"
+                ? keywordRouting.reasoning
+                : parsed.reason || "Classified via Gemini AI LLM engine.",
+            provider: "Google Gemini 1.5 Flash (Word-Locked Router)",
             isSimulated: false,
           };
         }
       }
     } catch (err) {
-      console.warn("Gemini categorization error, falling back to local engine:", err.message);
+      console.warn(
+        "Gemini categorization error, falling back to word-routing engine:",
+        err.message
+      );
     }
   }
 
-  // 2. OpenAI Provider if available
+  // 2. OpenAI Provider if available (with strict keyword override protection)
   if (process.env.OPENAI_API_KEY) {
     try {
       const res = await fetch("https://api.openai.com/v1/chat/completions", {
@@ -119,62 +140,81 @@ RTI Query: ${question}`;
         const content = data.choices?.[0]?.message?.content;
         if (content) {
           const parsed = JSON.parse(content);
+          const strictDept =
+            keywordRouting.matchedBy === "keyword"
+              ? keywordRouting.department
+              : normalizeDepartmentName(parsed.department, dynamicDepartments) ||
+                keywordRouting.department;
+
           return {
-            category: parsed.category || "Other",
-            department: parsed.department || "Municipal Administration and Urban Development",
-            keywords: Array.isArray(parsed.keywords) ? parsed.keywords : ["RTI Record"],
+            category:
+              keywordRouting.matchedBy === "keyword"
+                ? keywordRouting.category
+                : parsed.category || keywordRouting.category || "Other",
+            department: strictDept,
+            matchedKeywords: keywordRouting.matchedKeywords,
+            matchedBy: keywordRouting.matchedBy,
+            keywords: Array.isArray(parsed.keywords)
+              ? parsed.keywords
+              : keywordRouting.matchedKeywords.length
+              ? keywordRouting.matchedKeywords
+              : ["RTI Record"],
             summary: parsed.summary || subject,
-            confidence: parsed.confidence || 0.91,
-            reason: parsed.reason || "Classified via OpenAI GPT engine.",
-            provider: "OpenAI GPT-4o-mini (Cloud LLM)",
+            confidence: parsed.confidence || keywordRouting.confidence,
+            reason:
+              keywordRouting.matchedBy === "keyword"
+                ? keywordRouting.reasoning
+                : parsed.reason || "Classified via OpenAI GPT engine.",
+            provider: "OpenAI GPT-4o-mini (Word-Locked Router)",
             isSimulated: false,
           };
         }
       }
     } catch (err) {
-      console.warn("OpenAI categorization error, falling back to local engine:", err.message);
+      console.warn(
+        "OpenAI categorization error, falling back to word-routing engine:",
+        err.message
+      );
     }
   }
 
-  // 3. High-Precision Development Engine (Deterministic Domain Categorizer)
-  const normalized = fullText.toLowerCase();
-
-  // Find best department and category
-  const deptResult = recommendDepartment(fullText);
-  let detectedCategory = "Other";
-
+  // 3. Deterministic Word-Boundary Domain Categorizer
+  let detectedCategory = keywordRouting.category || "Other";
   for (const mapping of DEPARTMENT_MAPPINGS) {
-    if (mapping.department.toLowerCase() === deptResult.department.toLowerCase()) {
+    if (
+      mapping.department.toLowerCase() ===
+      keywordRouting.department.toLowerCase()
+    ) {
       detectedCategory = mapping.category;
       break;
     }
   }
 
-  // Extract meaningful keywords
   const stopWords = new Set([
     "the", "and", "for", "with", "from", "that", "this", "details", "provide", "please",
     "request", "information", "under", "act", "regarding", "about", "copy", "records",
-    "last", "year", "during", "what", "which", "where", "how", "much", "many", "give", "me"
+    "last", "year", "during", "what", "which", "where", "how", "much", "many", "give", "me",
   ]);
 
   const candidateWords = fullText
     .split(/[\s,.;:?!()"-]+/)
-    .filter((w) => w.length > 3 && !stopWords.has(w.toLowerCase()));
+    .filter((w) => w.length > 2 && !stopWords.has(w.toLowerCase()));
 
-  // Deduplicate and capitalize
-  const uniqueKeywords = Array.from(
-    new Set(
-      candidateWords.map(
+  const prioritizedKeywords = Array.from(
+    new Set([
+      ...keywordRouting.matchedKeywords.map(
+        (w) => w.charAt(0).toUpperCase() + w.slice(1)
+      ),
+      ...candidateWords.map(
         (w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()
-      )
-    )
-  ).slice(0, 5);
+      ),
+    ])
+  ).slice(0, 6);
 
-  if (uniqueKeywords.length === 0) {
-    uniqueKeywords.push("Public Information", "Administrative Records");
+  if (prioritizedKeywords.length === 0) {
+    prioritizedKeywords.push("Public Information", "Administrative Records");
   }
 
-  // Build clean summary
   const cleanSummary =
     subject.length > 10
       ? `Request for ${subject.replace(/^(request for|please provide|provide)\s*/i, "").trim()}.`
@@ -182,12 +222,19 @@ RTI Query: ${question}`;
 
   return {
     category: detectedCategory,
-    department: deptResult.department,
-    keywords: uniqueKeywords,
+    department: keywordRouting.department,
+    code: keywordRouting.code,
+    matchedKeywords: keywordRouting.matchedKeywords,
+    matchedBy: keywordRouting.matchedBy,
+    keywords: prioritizedKeywords,
     summary: cleanSummary,
-    confidence: deptResult.confidence,
-    reason: `The application text explicitly references ${uniqueKeywords.slice(0, 2).join(" and ")} concerning ${detectedCategory.toLowerCase()} administration.`,
-    provider: "Development Deterministic Engine (Configure GEMINI_API_KEY in .env for Cloud LLM)",
+    confidence: keywordRouting.confidence,
+    reason:
+      keywordRouting.matchedKeywords.length > 0
+        ? keywordRouting.reasoning
+        : `The application text references ${prioritizedKeywords.slice(0, 2).join(" and ")} concerning ${detectedCategory.toLowerCase()} administration.`,
+    provider:
+      "Word-Boundary Deterministic Router (Configure GEMINI_API_KEY for Cloud LLM)",
     isSimulated: true,
   };
 }

@@ -24,6 +24,7 @@ export default function AdminDepartmentsPage() {
     name: "",
     code: "",
     contactEmail: "",
+    keywords: "",
     isStateLevel: true,
   });
   const [creating, setCreating] = useState(false);
@@ -75,7 +76,7 @@ export default function AdminDepartmentsPage() {
         setFeedback({ type: "error", message: data.error || "Unable to register department." });
       } else {
         setDepartments((prev) => [...prev, data.department]);
-        setForm({ name: "", code: "", contactEmail: "", isStateLevel: true });
+        setForm({ name: "", code: "", contactEmail: "", keywords: "", isStateLevel: true });
         setFeedback({
           type: "success",
           message: `Registered public authority "${data.department.name}" (${data.department.code}).`,
@@ -134,7 +135,7 @@ export default function AdminDepartmentsPage() {
       <Card className="p-6 space-y-4">
         <h2 className="text-base font-bold text-[#102A43]">Register New Public Authority</h2>
         <form onSubmit={handleCreate} className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
-          <div className="md:col-span-4">
+          <div className="md:col-span-3">
             <label className="block text-xs font-semibold text-slate-600 mb-1">
               Department Name <span className="text-red-500">*</span>
             </label>
@@ -142,7 +143,7 @@ export default function AdminDepartmentsPage() {
               required
               value={form.name}
               onChange={(e) => setForm((p) => ({ ...p, name: e.target.value }))}
-              placeholder="e.g., Department of Environment & Forests"
+              placeholder="e.g., Forest & Wildlife Dept"
               className="w-full h-10 px-3 rounded-lg border border-slate-300 text-sm"
             />
           </div>
@@ -163,6 +164,17 @@ export default function AdminDepartmentsPage() {
           </div>
           <div className="md:col-span-3">
             <label className="block text-xs font-semibold text-slate-600 mb-1">
+              Routing Trigger Words
+            </label>
+            <input
+              value={form.keywords}
+              onChange={(e) => setForm((p) => ({ ...p, keywords: e.target.value }))}
+              placeholder="road, bridge, flyover..."
+              className="w-full h-10 px-3 rounded-lg border border-slate-300 text-sm"
+            />
+          </div>
+          <div className="md:col-span-2">
+            <label className="block text-xs font-semibold text-slate-600 mb-1">
               Nodal PIO Email
             </label>
             <input
@@ -173,8 +185,8 @@ export default function AdminDepartmentsPage() {
               className="w-full h-10 px-3 rounded-lg border border-slate-300 text-sm"
             />
           </div>
-          <div className="md:col-span-1 flex items-center h-10">
-            <label className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-700 cursor-pointer">
+          <div className="md:col-span-2 flex items-center gap-2">
+            <label className="inline-flex items-center gap-1 text-xs font-medium text-slate-700 cursor-pointer shrink-0">
               <input
                 type="checkbox"
                 checked={form.isStateLevel}
@@ -185,8 +197,6 @@ export default function AdminDepartmentsPage() {
               />
               State
             </label>
-          </div>
-          <div className="md:col-span-2">
             <Button type="submit" variant="navy" disabled={creating} className="w-full gap-1.5">
               {creating ? <Loader2 className="w-4 h-4 animate-spin" /> : <Plus className="w-4 h-4" />}
               Add Dept
@@ -281,6 +291,23 @@ export default function AdminDepartmentsPage() {
                 <div className="flex items-center gap-2 text-xs text-slate-600">
                   <Mail className="w-3.5 h-3.5 text-slate-400" />
                   <span>{dept.contactEmail}</span>
+                </div>
+
+                <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-[11px] space-y-1">
+                  <p className="font-semibold text-[#102A43]">
+                    Dedicated PIO:{" "}
+                    <span className="text-emerald-700">
+                      {Array.isArray(dept.assignedOfficers) && dept.assignedOfficers.length > 0
+                        ? dept.assignedOfficers.map((o) => o.name).join(", ")
+                        : "Unassigned (Appoint in PIO Mgmt)"}
+                    </span>
+                  </p>
+                  {Array.isArray(dept.keywords) && dept.keywords.length > 0 && (
+                    <p className="text-slate-500 line-clamp-2">
+                      <strong>Word triggers:</strong> {dept.keywords.slice(0, 10).join(", ")}
+                      {dept.keywords.length > 10 ? ` (+${dept.keywords.length - 10})` : ""}
+                    </p>
+                  )}
                 </div>
               </div>
 

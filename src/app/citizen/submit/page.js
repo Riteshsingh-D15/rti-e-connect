@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useSession } from "next-auth/react";
@@ -15,38 +15,43 @@ import {
   ShieldCheck,
   Printer,
   Wand2,
+  UserCheck,
 } from "lucide-react";
 import { RoleShell } from "@/components/layout/role-shell";
 import { VoiceMicButton } from "@/components/ui/voice-mic-button";
 import { FormAPrintModal } from "@/components/forms/form-a-print-modal";
 import { useLanguage } from "@/components/providers/language-provider";
-
-const DEPARTMENTS = [
-  "Ministry of Road Transport & Highways",
-  "Ministry of Education / Higher Education",
-  "Ministry of Health & Family Welfare",
-  "Ministry of Railways",
-  "Ministry of Rural Development",
-  "Public Works Department (PWD)",
-  "Municipal Corporation / Urban Development",
-  "Ministry of Consumer Affairs & Public Distribution",
-];
+import { publishApplicationSync } from "@/lib/realtime-sync";
+import {
+  ROUTING_DEPARTMENTS,
+  analyzeKeywordRouting,
+} from "@/lib/routing-rules";
 
 const SUGGESTIONS = {
-  "Ministry of Road Transport & Highways": [
-    "Details of road construction in your area",
-    "Expenditure details & contractor breakdown",
-    "Project completion timeline & delay penalties",
+  "Public Works Department": [
+    "Details of road construction & resurfacing in our ward",
+    "Road repair contractor bills & quality audit report",
+    "Flyover or bridge construction completion timeline",
   ],
-  "Ministry of Education / Higher Education": [
-    "Annual budget allocation vs expenditure",
-    "Teacher-to-student ratio across institutions",
-    "Status of pending scholarship disbursement",
+  "Education Department": [
+    "Annual budget allocation vs expenditure for schools",
+    "Teacher-to-student ratio & vacant posts across institutions",
+    "Status of pending student scholarship disbursement",
   ],
-  "Ministry of Health & Family Welfare": [
+  "Health and Family Welfare Department": [
     "Availability of essential medicines in district hospitals",
-    "Approved staff vacancies and sanctioned posts",
-    "Funds allocated for public health infrastructure",
+    "Approved doctor vacancies and sanctioned hospital posts",
+    "Funds allocated for public health clinic infrastructure",
+  ],
+  "Water Supply and Sanitation Department": [
+    "Drinking water pipeline leakage & repair schedule",
+    "Water quality TDS test report under Jal Jeevan Mission",
+    "Municipal drainage cleaning & sewage maintenance log",
+  ],
+  "Electricity and Power Department": [
+    "Transformer replacement & frequent power cut log",
+    "Electricity meter audit and tariff billing breakdown",
+    "Substation load shedding schedule and feeder status",
   ],
 };
 
@@ -108,7 +113,15 @@ export default function FileRTIPage() {
   const { t, lang } = useLanguage();
 
   const [step, setStep] = useState(1);
-  const [department, setDepartment] = useState("Ministry of Road Transport & Highways");
+  const [departmentsList, setDepartmentsList] = useState(
+    ROUTING_DEPARTMENTS.map((d) => ({
+      name: d.name,
+      code: d.code,
+      keywords: d.keywords,
+      primaryOfficer: d.defaultOfficer,
+    }))
+  );
+  const [department, setDepartment] = useState("AUTO");
   const [query, setQuery] = useState("");
   const [questions, setQuestions] = useState("");
   const [generating, setGenerating] = useState(false);
@@ -116,11 +129,48 @@ export default function FileRTIPage() {
   const [scanResult, setScanResult] = useState(null);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState("");
-  const [submittedRef, setSubmittedRef] = useState(null);
+  const [submittedApp, setSubmittedApp] = useState(null);
   const [formAModalOpen, setFormAModalOpen] = useState(false);
 
+  useEffect(() => {
+    let active = true;
+    fetch("/api/departments", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : []))
+      .then((data) => {
+        if (active && Array.isArray(data) && data.length > 0) {
+          setDepartmentsList(data);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const liveRoute = useMemo(
+    () =>
+      analyzeKeywordRouting({
+        subject: query,
+        question: questions,
+        requestedDepartment: department === "AUTO" ? "" : department,
+        dynamicDepartments: departmentsList,
+      }),
+    [query, questions, department, departmentsList]
+  );
+
+  const effectiveDepartment = liveRoute.department;
+  const matchedDeptInfo = departmentsList.find(
+    (d) => d.name.toLowerCase() === effectiveDepartment.toLowerCase()
+  );
+  const effectiveOfficer =
+    matchedDeptInfo?.primaryOfficer ||
+    liveRoute.defaultOfficer || {
+      name: "Designated Dept PIO",
+      department: effectiveDepartment,
+    };
+
   const currentSuggestions =
-    SUGGESTIONS[department] || SUGGESTIONS["Ministry of Road Transport & Highways"];
+    SUGGESTIONS[effectiveDepartment] || SUGGESTIONS["Public Works Department"];
 
   const handleGenerateAI = async () => {
     setGenerating(true);
@@ -129,8 +179,8 @@ export default function FileRTIPage() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          subject: query || department,
-          department,
+          subject: query || effectiveDepartment,
+          department: effectiveDepartment,
           type: "citizen_query",
         }),
       });
@@ -139,14 +189,14 @@ export default function FileRTIPage() {
         setQuestions(data.draft);
       } else {
         setQuestions(
-          `1. Certified copy of work order and tender sanctioned for the project under ${department}.\n2. Total budget allocated, funds released, and expenditure incurred to date.\n3. Scheduled date of completion and reasons recorded for any ongoing delays.\n4. Names and designations of the inspecting officers responsible for quality certification.`
+          `1. Certified copy of work order and tender sanctioned for the project under ${effectiveDepartment}.\n2. Total budget allocated, funds released, and expenditure incurred to date.\n3. Scheduled date of completion and reasons recorded for any ongoing delays.\n4. Names and designations of the inspecting officers responsible for quality certification.`
         );
       }
       setScanResult(null);
       setStep(2);
     } catch {
       setQuestions(
-        `1. Certified copy of work order and tender sanctioned for the project under ${department}.\n2. Total budget allocated, funds released, and expenditure incurred to date.\n3. Scheduled date of completion and reasons recorded for any ongoing delays.\n4. Names and designations of the inspecting officers responsible for quality certification.`
+        `1. Certified copy of work order and tender sanctioned for the project under ${effectiveDepartment}.\n2. Total budget allocated, funds released, and expenditure incurred to date.\n3. Scheduled date of completion and reasons recorded for any ongoing delays.\n4. Names and designations of the inspecting officers responsible for quality certification.`
       );
       setScanResult(null);
       setStep(2);
@@ -157,7 +207,7 @@ export default function FileRTIPage() {
 
   const handleScanCompliance = async () => {
     setScanning(true);
-    const subjectText = query || `RTI regarding ${department}`;
+    const subjectText = query || `RTI regarding ${effectiveDepartment}`;
     const qText = questions || query;
     try {
       const res = await fetch("/api/ai/quality-check", {
@@ -182,22 +232,21 @@ export default function FileRTIPage() {
     setSubmitting(true);
     setSubmitError("");
     try {
-      const refNo = `RTI-2026-${Math.floor(1000 + Math.random() * 9000)}`;
       const res = await fetch("/api/applications", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          subject: query.trim() || `RTI Application regarding ${department}`,
-          department,
+          subject: query.trim() || `RTI Application regarding ${effectiveDepartment}`,
+          department: effectiveDepartment,
           question:
             questions.trim() ||
             "1. Provide certified copies of official records and sanctioned work orders for FY 2025-26.",
-          referenceNumber: refNo,
         }),
       });
       const data = await res.json().catch(() => ({}));
-      if (res.ok) {
-        setSubmittedRef(data.referenceNumber || data.application?.referenceNumber || refNo);
+      if (res.ok && data.application) {
+        publishApplicationSync(data.application);
+        setSubmittedApp(data.application);
       } else {
         setSubmitError(
           data.error || "Unable to submit RTI application. Please verify your inputs."
@@ -225,7 +274,6 @@ export default function FileRTIPage() {
 
         {/* 3-Step Stepper */}
         <div className="mx-auto flex max-w-xl items-center justify-center gap-3 sm:gap-6 py-2">
-          {/* Step 1: Details */}
           <div className="flex items-center gap-2">
             <div
               className={`flex h-7 w-7 items-center justify-center rounded-full text-xs font-bold transition-all ${
@@ -243,7 +291,6 @@ export default function FileRTIPage() {
 
           <div className={`h-0.5 w-8 sm:w-20 transition-colors ${step >= 2 ? "bg-[#1D63ED]" : "bg-slate-200"}`} />
 
-          {/* Step 2: Questions */}
           <div className="flex items-center gap-2">
             <div
               className={`flex h-7 w-7 items-center justify-center rounded-full text-xs font-bold transition-all ${
@@ -261,7 +308,6 @@ export default function FileRTIPage() {
 
           <div className={`h-0.5 w-8 sm:w-20 transition-colors ${step >= 3 ? "bg-[#1D63ED]" : "bg-slate-200"}`} />
 
-          {/* Step 3: Review */}
           <div className="flex items-center gap-2">
             <div
               className={`flex h-7 w-7 items-center justify-center rounded-full text-xs font-bold transition-all ${
@@ -278,20 +324,41 @@ export default function FileRTIPage() {
           </div>
         </div>
 
-        {/* Success Modal / State */}
-        {submittedRef ? (
-          <div className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-6 text-center max-w-lg mx-auto">
-            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-emerald-100 text-emerald-600 mb-3">
+        {/* Success Confirmation State */}
+        {submittedApp ? (
+          <div className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-6 text-center max-w-xl mx-auto space-y-4">
+            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-emerald-100 text-emerald-600">
               <Check className="h-6 w-6" />
             </div>
-            <h2 className="text-base font-bold text-slate-900">RTI Successfully Filed!</h2>
-            <p className="mt-1 text-xs text-slate-600">
-              Your application has been registered with reference number:
-            </p>
-            <div className="mt-3 text-lg font-black tracking-wider text-[#1D63ED] bg-white rounded-xl py-2 px-4 inline-block border border-blue-200 shadow-2xs">
-              {submittedRef}
+            <div>
+              <h2 className="text-base font-bold text-slate-900">RTI Successfully Filed!</h2>
+              <p className="mt-1 text-xs text-slate-600">
+                Registered and synced in real time to the designated Department PIO:
+              </p>
             </div>
-            <div className="mt-5 flex flex-wrap justify-center gap-3">
+            <div className="text-lg font-black tracking-wider text-[#1D63ED] bg-white rounded-xl py-2 px-4 inline-block border border-blue-200 shadow-2xs">
+              {submittedApp.referenceNumber}
+            </div>
+            <div className="rounded-xl border border-emerald-200 bg-white p-3.5 text-left text-xs space-y-1">
+              <p className="text-slate-600">
+                <strong>Routed Department:</strong>{" "}
+                <span className="text-[#102A43] font-bold">{submittedApp.department}</span>
+              </p>
+              <p className="text-slate-600">
+                <strong>Assigned Exclusive PIO:</strong>{" "}
+                <span className="text-emerald-700 font-bold">
+                  {submittedApp.assignedOfficerName}
+                </span>
+              </p>
+              {Array.isArray(submittedApp.aiAnalysis?.matchedKeywords) &&
+                submittedApp.aiAnalysis.matchedKeywords.length > 0 && (
+                  <p className="text-slate-500">
+                    <strong>Matched Word Triggers:</strong>{" "}
+                    {submittedApp.aiAnalysis.matchedKeywords.join(", ")}
+                  </p>
+                )}
+            </div>
+            <div className="pt-2 flex flex-wrap justify-center gap-3">
               <button
                 type="button"
                 onClick={() => setFormAModalOpen(true)}
@@ -301,7 +368,7 @@ export default function FileRTIPage() {
                 <span>{t("downloadFormA")}</span>
               </button>
               <Link
-                href={`/citizen/track?ref=${encodeURIComponent(submittedRef)}`}
+                href={`/citizen/track?ref=${encodeURIComponent(submittedApp.referenceNumber)}`}
                 className="rounded-xl bg-[#1D63ED] px-4 py-2 text-xs font-semibold text-white shadow-xs hover:bg-blue-700"
               >
                 {t("trackStatus")}
@@ -315,7 +382,6 @@ export default function FileRTIPage() {
             </div>
           </div>
         ) : (
-          /* 2-Column Content Layout */
           <div className="grid grid-cols-1 gap-5 lg:grid-cols-12 items-start">
             {/* Left Form Card */}
             <div className="lg:col-span-7 rounded-2xl border border-white/80 bg-white/95 p-5 shadow-xs backdrop-blur-xs">
@@ -324,9 +390,10 @@ export default function FileRTIPage() {
                   {submitError}
                 </div>
               )}
+
               {step === 1 && (
                 <div className="space-y-4">
-                  {/* Select Department */}
+                  {/* Department Selector + Auto Keyword Router */}
                   <div>
                     <label className="block text-xs font-bold text-slate-800 mb-1.5">
                       {t("selectDept")}
@@ -337,9 +404,12 @@ export default function FileRTIPage() {
                         onChange={(e) => setDepartment(e.target.value)}
                         className="w-full appearance-none rounded-xl border border-slate-200/90 bg-slate-50/60 px-3.5 py-2.5 text-xs font-medium text-slate-800 focus:border-blue-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-100"
                       >
-                        {DEPARTMENTS.map((dept) => (
-                          <option key={dept} value={dept}>
-                            {dept}
+                        <option value="AUTO">
+                          Auto-Detect Department &amp; PIO by Query Words (Recommended)
+                        </option>
+                        {departmentsList.map((dept) => (
+                          <option key={dept.name} value={dept.name}>
+                            {dept.name} ({dept.code})
                           </option>
                         ))}
                       </select>
@@ -349,7 +419,7 @@ export default function FileRTIPage() {
                     </div>
                   </div>
 
-                  {/* Your Query (Optional) + Voice Mic */}
+                  {/* Query Subject + Voice Mic */}
                   <div>
                     <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
                       <label className="text-xs font-bold text-slate-800">
@@ -370,9 +440,35 @@ export default function FileRTIPage() {
                       maxLength={500}
                       value={query}
                       onChange={(e) => setQuery(e.target.value)}
-                      placeholder="Describe what information you need or tap Speak..."
+                      placeholder="Type keywords like 'road', 'hospital', 'school', 'water', 'electricity', 'police', or 'land'..."
                       className="w-full rounded-xl border border-slate-200/90 bg-slate-50/60 p-3 text-xs text-slate-800 placeholder:text-slate-400 focus:border-blue-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-100 resize-none"
                     />
+                  </div>
+
+                  {/* Live Word-to-Officer Routing Preview */}
+                  <div
+                    className={`rounded-xl border px-3.5 py-2.5 text-xs ${
+                      liveRoute.matchedBy === "keyword"
+                        ? "border-blue-200 bg-blue-50/80 text-[#102A43]"
+                        : "border-slate-200 bg-slate-50/70 text-slate-600"
+                    }`}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 font-bold">
+                        <UserCheck className="h-3.5 w-3.5 text-[#2563EB]" />
+                        Target Jurisdiction: {effectiveDepartment}
+                      </span>
+                      <span className="rounded-full bg-white border border-slate-200 px-2 py-0.5 text-[10.5px] font-semibold text-emerald-700">
+                        PIO: {effectiveOfficer.name}
+                      </span>
+                    </div>
+                    <p className="mt-1 text-[11px] text-slate-600">
+                      {liveRoute.matchedBy === "keyword"
+                        ? `Matched word(s): [${liveRoute.matchedKeywords.join(
+                            ", "
+                          )}] -> Assigned strictly to ${effectiveOfficer.name}. Other officers will NOT receive this RTI.`
+                        : "Type domain words like 'road', 'school', 'medicine', 'water', 'bus', or 'electricity' for instant exclusive officer lock."}
+                    </p>
                   </div>
 
                   {/* Generate with AI Button */}
@@ -425,7 +521,6 @@ export default function FileRTIPage() {
                     />
                   </div>
 
-                  {/* Section 8 & 9 + 2(f) Exemption Risk Scanner */}
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <button
                       type="button"
@@ -511,7 +606,7 @@ export default function FileRTIPage() {
                   <div className="rounded-xl border border-blue-100 bg-blue-50/40 p-4 space-y-2">
                     <div className="flex items-center justify-between gap-2">
                       <div className="text-xs font-bold text-slate-800">
-                        Application Summary
+                        Application &amp; Exclusive PIO Routing Summary
                       </div>
                       <button
                         type="button"
@@ -523,8 +618,20 @@ export default function FileRTIPage() {
                       </button>
                     </div>
                     <div className="text-xs text-slate-600">
-                      <strong>Public Authority:</strong> {department}
+                      <strong>Locked Department:</strong> {effectiveDepartment}
                     </div>
+                    <div className="text-xs text-slate-600">
+                      <strong>Assigned Exclusive PIO:</strong>{" "}
+                      <span className="font-semibold text-emerald-700">
+                        {effectiveOfficer.name}
+                      </span>
+                    </div>
+                    {liveRoute.matchedKeywords.length > 0 && (
+                      <div className="text-xs text-slate-600">
+                        <strong>Matched Words:</strong>{" "}
+                        {liveRoute.matchedKeywords.join(", ")}
+                      </div>
+                    )}
                     <div className="text-xs text-slate-600">
                       <strong>Subject:</strong> {query || "Information Request under Section 6(1)"}
                     </div>
@@ -597,7 +704,7 @@ export default function FileRTIPage() {
               </div>
 
               <p className="mt-2 text-xs font-medium text-slate-700">
-                Ask specific questions like:
+                Ask specific questions like ({effectiveDepartment}):
               </p>
 
               <div className="mt-3 flex flex-col-reverse sm:flex-row items-center sm:items-end justify-between gap-3">
@@ -615,7 +722,6 @@ export default function FileRTIPage() {
                   ))}
                 </ul>
 
-                {/* 3D Checklist Illustration */}
                 <div className="relative h-32 w-28 sm:h-40 sm:w-36 shrink-0 transition-transform hover:scale-105">
                   <Image
                     src="/images/dashboard/clipboard-pencil.png"
@@ -635,10 +741,10 @@ export default function FileRTIPage() {
       <FormAPrintModal
         open={formAModalOpen}
         onClose={() => setFormAModalOpen(false)}
-        department={department}
-        subject={query || `RTI Application regarding ${department}`}
+        department={effectiveDepartment}
+        subject={query || `RTI Application regarding ${effectiveDepartment}`}
         questions={questions}
-        referenceNumber={submittedRef || "DRAFT-SECTION-6(1)"}
+        referenceNumber={submittedApp?.referenceNumber || "DRAFT-SECTION-6(1)"}
         applicantName={session?.user?.name || "Citizen Applicant"}
       />
     </RoleShell>

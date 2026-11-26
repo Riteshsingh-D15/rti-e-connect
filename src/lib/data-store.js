@@ -1,6 +1,10 @@
 import fs from "fs/promises";
 import path from "path";
 import { getWritableDataDir, SEED_DATA_DIR } from "@/lib/storage-paths";
+import {
+  ROUTING_DEPARTMENTS,
+  departmentsMatch,
+} from "@/lib/routing-rules";
 
 const SEED_STORE_FILE = path.join(/*turbopackIgnore: true*/ SEED_DATA_DIR, "mock-store.json");
 let memoryStore = null;
@@ -13,6 +17,36 @@ function getStorePaths() {
   };
 }
 
+const DEMO_PASSWORD_HASH =
+  "$2b$10$L9JZ/zwq2O7.Vsoth3IMQ.uDRouUSrbh23gFRqxjtWwwD.WJ2L.B6"; // password123
+
+const SEEDED_OFFICERS = ROUTING_DEPARTMENTS.map((dept, idx) => ({
+  id: dept.defaultOfficer.id,
+  name: dept.defaultOfficer.name,
+  email: dept.defaultOfficer.email,
+  passwordHash: DEMO_PASSWORD_HASH,
+  role: "GOVERNMENT OFFICER",
+  phone: `981122334${idx + 1}`,
+  state: "Delhi",
+  district: "Central Delhi",
+  designation: dept.defaultOfficer.designation,
+  department: dept.name,
+  employeeId: dept.defaultOfficer.employeeId,
+  isActive: true,
+  createdAt: new Date(Date.now() - 1000 * 60 * 60 * 24 * 60).toISOString(),
+  updatedAt: new Date().toISOString(),
+}));
+
+const SEEDED_DEPARTMENTS = ROUTING_DEPARTMENTS.map((dept) => ({
+  id: dept.id,
+  name: dept.name,
+  code: dept.code,
+  isStateLevel: dept.isStateLevel,
+  contactEmail: dept.contactEmail,
+  keywords: dept.keywords,
+  description: dept.description,
+}));
+
 // Default seeded state
 const defaultStore = {
   users: [
@@ -20,7 +54,7 @@ const defaultStore = {
       id: "user-citizen-1",
       name: "Ananya Sharma",
       email: "citizen@example.com",
-      passwordHash: "$2b$10$L9JZ/zwq2O7.Vsoth3IMQ.uDRouUSrbh23gFRqxjtWwwD.WJ2L.B6", // password123
+      passwordHash: DEMO_PASSWORD_HASH,
       role: "CITIZEN",
       phone: "9876543210",
       state: "Delhi",
@@ -29,26 +63,12 @@ const defaultStore = {
       createdAt: new Date(Date.now() - 1000 * 60 * 60 * 24 * 30).toISOString(),
       updatedAt: new Date().toISOString(),
     },
-    {
-      id: "user-officer-1",
-      name: "Rakesh Verma",
-      email: "officer@example.com",
-      passwordHash: "$2b$10$L9JZ/zwq2O7.Vsoth3IMQ.uDRouUSrbh23gFRqxjtWwwD.WJ2L.B6", // password123
-      role: "GOVERNMENT OFFICER",
-      phone: "9811223344",
-      state: "Delhi",
-      district: "Central Delhi",
-      designation: "Public Information Officer (PIO)",
-      department: "Public Works Department",
-      employeeId: "GOV-PIO-8492",
-      createdAt: new Date(Date.now() - 1000 * 60 * 60 * 24 * 60).toISOString(),
-      updatedAt: new Date().toISOString(),
-    },
+    ...SEEDED_OFFICERS,
     {
       id: "user-admin-1",
       name: "Meera Nair",
       email: "admin@example.com",
-      passwordHash: "$2b$10$L9JZ/zwq2O7.Vsoth3IMQ.uDRouUSrbh23gFRqxjtWwwD.WJ2L.B6", // password123
+      passwordHash: DEMO_PASSWORD_HASH,
       role: "ADMINISTRATOR",
       phone: "9988776655",
       state: "Delhi",
@@ -58,21 +78,11 @@ const defaultStore = {
       updatedAt: new Date().toISOString(),
     },
   ],
-  departments: [
-    { id: "dept-1", name: "Public Works Department", code: "PWD", isStateLevel: true, contactEmail: "pio.pwd@gov.in" },
-    { id: "dept-2", name: "Education Department", code: "EDU", isStateLevel: true, contactEmail: "pio.edu@gov.in" },
-    { id: "dept-3", name: "Health and Family Welfare Department", code: "HLT", isStateLevel: true, contactEmail: "pio.health@gov.in" },
-    { id: "dept-4", name: "Electricity and Power Department", code: "ELEC", isStateLevel: true, contactEmail: "pio.power@gov.in" },
-    { id: "dept-5", name: "Water Supply and Sanitation Department", code: "WAT", isStateLevel: true, contactEmail: "pio.water@gov.in" },
-    { id: "dept-6", name: "Transport Department", code: "TRN", isStateLevel: true, contactEmail: "pio.transport@gov.in" },
-    { id: "dept-7", name: "Municipal Administration and Urban Development", code: "MUN", isStateLevel: true, contactEmail: "pio.urban@gov.in" },
-    { id: "dept-8", name: "Home / Police Department", code: "POL", isStateLevel: true, contactEmail: "pio.police@gov.in" },
-    { id: "dept-9", name: "Revenue and Land Records Department", code: "REV", isStateLevel: true, contactEmail: "pio.revenue@gov.in" },
-  ],
+  departments: SEEDED_DEPARTMENTS,
   publicAuthorities: [
     { id: "pa-1", name: "Central Public Works Department (CPWD)", departmentId: "dept-1", code: "CPWD-HQ" },
     { id: "pa-2", name: "Directorate of Education, Govt of NCT", departmentId: "dept-2", code: "DOE-DEL" },
-    { id: "pa-3", name: "Municipal Corporation Public Health Wing", departmentId: "dept-3", code: "MCD-PH" },
+    { id: "pa-3", name: "Directorate of Health & Civil Hospitals", departmentId: "dept-3", code: "DHS-DL" },
     { id: "pa-4", name: "State Electricity Regulatory Commission", departmentId: "dept-4", code: "SERC-DL" },
   ],
   applications: [
@@ -107,15 +117,17 @@ const defaultStore = {
         confidence: 0.94,
         recommendedDepartment: "Public Works Department",
         summary: "Citizen request for audited road resurfacing expenditure and contractor measurement records.",
-        keywords: ["Road Construction", "Flyover Resurfacing", "Expenditure", "Measurement Book"],
-        reasoning: "The application explicitly concerns civil road infrastructure and municipal contract accounting.",
+        keywords: ["Road", "Flyover", "Resurfacing", "Expenditure", "Contractor"],
+        matchedKeywords: ["road", "flyover", "resurfacing", "contractor"],
+        routingBasis: "keyword",
+        reasoning: "Matched exclusive keyword(s) [road, flyover, resurfacing, contractor] -> Strictly routed to Public Works Department (PWD).",
         isOverridden: false,
         createdAt: new Date(Date.now() - 1000 * 60 * 60 * 24 * 7).toISOString(),
       },
       statusHistory: [
         { id: "sh-1", status: "Submitted", remarks: "RTI application received online and verified fee payment of ₹10.", updatedBy: "System", createdAt: new Date(Date.now() - 1000 * 60 * 60 * 24 * 7).toISOString() },
-        { id: "sh-2", status: "AI Analysis", remarks: "Automated categorization and department recommendation completed.", updatedBy: "AI Engine", createdAt: new Date(Date.now() - 1000 * 60 * 60 * 24 * 7).toISOString() },
-        { id: "sh-3", status: "Officer Assigned", remarks: "Allocated to PIO Rakesh Verma (Works & Infrastructure).", updatedBy: "Nodal Desk", createdAt: new Date(Date.now() - 1000 * 60 * 60 * 24 * 6).toISOString() },
+        { id: "sh-2", status: "AI Analysis", remarks: "Matched exclusive keyword(s) [road, flyover] -> Locked to Public Works Department.", updatedBy: "Word-Routing Engine", createdAt: new Date(Date.now() - 1000 * 60 * 60 * 24 * 7).toISOString() },
+        { id: "sh-3", status: "Officer Assigned", remarks: "Allocated exclusively to PIO Rakesh Verma (Public Works Department).", updatedBy: "Nodal Routing Desk", createdAt: new Date(Date.now() - 1000 * 60 * 60 * 24 * 6).toISOString() },
         { id: "sh-4", status: "Under Review", remarks: "Scrutiny of divisional accounts in progress.", updatedBy: "Rakesh Verma", createdAt: new Date(Date.now() - 1000 * 60 * 60 * 24 * 3).toISOString() },
       ],
     },
@@ -137,8 +149,8 @@ const defaultStore = {
       filingDate: new Date(Date.now() - 1000 * 60 * 60 * 24 * 14).toISOString(),
       deadlineDate: new Date(Date.now() + 1000 * 60 * 60 * 24 * 16).toISOString(),
       internalNotes: "Teacher roster received from Establishment Branch. Lab equipment invoice summary attached.",
-      assignedOfficerId: "user-officer-1",
-      assignedOfficerName: "Rakesh Verma",
+      assignedOfficerId: "user-officer-2",
+      assignedOfficerName: "Dr. Kavita Iyer",
       feePaid: true,
       createdAt: new Date(Date.now() - 1000 * 60 * 60 * 24 * 14).toISOString(),
       updatedAt: new Date().toISOString(),
@@ -148,15 +160,17 @@ const defaultStore = {
         confidence: 0.96,
         recommendedDepartment: "Education Department",
         summary: "Request for government school teacher vacancies and laboratory equipment budgetary records.",
-        keywords: ["Education", "Teacher Vacancy", "Laboratory Budget", "Model Schools"],
-        reasoning: "The application pertains directly to academic institutions, teacher recruitment and school grants.",
+        keywords: ["School", "Teacher", "Classroom", "Laboratory"],
+        matchedKeywords: ["school", "teacher", "classroom", "laboratory"],
+        routingBasis: "keyword",
+        reasoning: "Matched exclusive keyword(s) [school, teacher, classroom, laboratory] -> Strictly routed to Education Department (EDU).",
         isOverridden: false,
         createdAt: new Date(Date.now() - 1000 * 60 * 60 * 24 * 14).toISOString(),
       },
       statusHistory: [
         { id: "sh-5", status: "Submitted", remarks: "Application received and acknowledged.", updatedBy: "System", createdAt: new Date(Date.now() - 1000 * 60 * 60 * 24 * 14).toISOString() },
-        { id: "sh-6", status: "Officer Assigned", remarks: "Assigned to Education Desk.", updatedBy: "Admin", createdAt: new Date(Date.now() - 1000 * 60 * 60 * 24 * 13).toISOString() },
-        { id: "sh-7", status: "Draft Prepared", remarks: "AI assisted draft generated and reviewed with Establishment wing data.", updatedBy: "Rakesh Verma", createdAt: new Date(Date.now() - 1000 * 60 * 60 * 24 * 1).toISOString() },
+        { id: "sh-6", status: "Officer Assigned", remarks: "Assigned exclusively to Dr. Kavita Iyer (Education Department).", updatedBy: "Nodal Routing Desk", createdAt: new Date(Date.now() - 1000 * 60 * 60 * 24 * 13).toISOString() },
+        { id: "sh-7", status: "Draft Prepared", remarks: "AI assisted draft generated and reviewed with Establishment wing data.", updatedBy: "Dr. Kavita Iyer", createdAt: new Date(Date.now() - 1000 * 60 * 60 * 24 * 1).toISOString() },
       ],
       officialResponse: {
         id: "resp-2",
@@ -182,22 +196,35 @@ const defaultStore = {
       department: "Health and Family Welfare Department",
       category: "Healthcare",
       governmentType: "State Government",
-      publicAuthority: "Municipal Corporation Public Health Wing",
+      publicAuthority: "Directorate of Health & Civil Hospital Administration",
       preferredLanguage: "English",
       status: "Response Sent",
       filingDate: new Date(Date.now() - 1000 * 60 * 60 * 24 * 25).toISOString(),
       deadlineDate: new Date(Date.now() + 1000 * 60 * 60 * 24 * 5).toISOString(),
       internalNotes: "Hospital Superintendent furnished verified stock list.",
-      assignedOfficerId: "user-officer-1",
-      assignedOfficerName: "Rakesh Verma",
+      assignedOfficerId: "user-officer-3",
+      assignedOfficerName: "Dr. Arvind Kulkarni",
       feePaid: true,
       createdAt: new Date(Date.now() - 1000 * 60 * 60 * 24 * 25).toISOString(),
       updatedAt: new Date().toISOString(),
       documents: [],
+      aiAnalysis: {
+        predictedCategory: "Healthcare",
+        confidence: 0.96,
+        recommendedDepartment: "Health and Family Welfare Department",
+        summary: "Request for hospital essential medicine inventory records.",
+        keywords: ["Hospital", "Medicine", "Dispensary"],
+        matchedKeywords: ["hospital", "medicine", "dispensary"],
+        routingBasis: "keyword",
+        reasoning: "Matched exclusive keyword(s) [hospital, medicine, dispensary] -> Strictly routed to Health and Family Welfare Department (HLT).",
+        isOverridden: false,
+        createdAt: new Date(Date.now() - 1000 * 60 * 60 * 24 * 25).toISOString(),
+      },
       statusHistory: [
         { id: "sh-8", status: "Submitted", remarks: "Filed online.", updatedBy: "System", createdAt: new Date(Date.now() - 1000 * 60 * 60 * 24 * 25).toISOString() },
-        { id: "sh-9", status: "Under Review", remarks: "Stock audit verified.", updatedBy: "Rakesh Verma", createdAt: new Date(Date.now() - 1000 * 60 * 60 * 24 * 18).toISOString() },
-        { id: "sh-10", status: "Response Sent", remarks: "Official signed response dispatched via portal and registered post.", updatedBy: "Rakesh Verma", createdAt: new Date(Date.now() - 1000 * 60 * 60 * 24 * 5).toISOString() },
+        { id: "sh-8b", status: "Officer Assigned", remarks: "Assigned exclusively to Dr. Arvind Kulkarni (Health and Family Welfare Department).", updatedBy: "Nodal Routing Desk", createdAt: new Date(Date.now() - 1000 * 60 * 60 * 24 * 24).toISOString() },
+        { id: "sh-9", status: "Under Review", remarks: "Stock audit verified.", updatedBy: "Dr. Arvind Kulkarni", createdAt: new Date(Date.now() - 1000 * 60 * 60 * 24 * 18).toISOString() },
+        { id: "sh-10", status: "Response Sent", remarks: "Official signed response dispatched via portal and registered post.", updatedBy: "Dr. Arvind Kulkarni", createdAt: new Date(Date.now() - 1000 * 60 * 60 * 24 * 5).toISOString() },
       ],
       officialResponse: {
         id: "resp-3",
@@ -297,7 +324,7 @@ const defaultStore = {
       id: "notif-1",
       userId: "user-citizen-1",
       title: "RTI Application Registered",
-      message: "Your application RTI-2026-PWD-4821 has been submitted and assigned for review.",
+      message: "Your application RTI-2026-PWD-4821 has been submitted and assigned exclusively to Road & Public Works PIO Rakesh Verma.",
       type: "success",
       link: "/citizen/track?ref=RTI-2026-PWD-4821",
       read: false,
@@ -307,7 +334,7 @@ const defaultStore = {
       id: "notif-2",
       userId: "user-citizen-1",
       title: "Official Response Dispatched",
-      message: "The PIO has issued an official response for RTI-2026-HLT-2910.",
+      message: "The Health PIO has issued an official response for RTI-2026-HLT-2910.",
       type: "info",
       link: "/citizen/track?ref=RTI-2026-HLT-2910",
       read: false,
@@ -316,8 +343,8 @@ const defaultStore = {
     {
       id: "notif-3",
       userId: "user-officer-1",
-      title: "New RTI Assigned to Your Desk",
-      message: "Application RTI-2026-PWD-4821 requires review. Statutory deadline: 23 days remaining.",
+      title: "New Road / PWD RTI Assigned to Your Desk",
+      message: "Application RTI-2026-PWD-4821 (Outer Ring Road flyover) matched your Road/PWD department.",
       type: "warning",
       link: "/officer/applications",
       read: false,
@@ -339,22 +366,22 @@ const defaultStore = {
     {
       id: "audit-2",
       userId: "system",
-      userName: "AI Classifier",
+      userName: "Word-Routing Engine",
       action: "AI_CATEGORIZATION",
       entityType: "AIAnalysis",
       entityId: "app-1",
-      details: "Categorized as Public Infrastructure with confidence 0.94. Recommended PWD.",
+      details: "Matched keyword [road] -> Strictly assigned to Public Works Department (PIO: Rakesh Verma).",
       ipAddress: "internal",
       createdAt: new Date(Date.now() - 1000 * 60 * 60 * 24 * 7).toISOString(),
     },
     {
       id: "audit-3",
-      userId: "user-officer-1",
-      userName: "Rakesh Verma",
+      userId: "user-officer-2",
+      userName: "Dr. Kavita Iyer",
       action: "GENERATE_DRAFT_RESPONSE",
       entityType: "OfficialResponse",
       entityId: "resp-2",
-      details: "Officer generated AI draft response for RTI-2026-EDU-8193.",
+      details: "Education PIO generated AI draft response for RTI-2026-EDU-8193.",
       ipAddress: "10.0.4.12",
       createdAt: new Date(Date.now() - 1000 * 60 * 60 * 24 * 1).toISOString(),
     },
@@ -367,15 +394,23 @@ const defaultStore = {
     firstAppealWindowDays: 30,
     defaultFeeAmount: 10,
     bplExempt: true,
-    aiModelProvider: "Development Hybrid (Gemini / OpenAI Compatible)",
+    aiModelProvider: "Word-Boundary Strict Router + LLM Compatible",
     enableOcr: true,
   },
 };
 
+let ensuredDir = "";
+let cachedStoreFile = "";
+let cachedMtimeMs = -1;
+let cachedSize = -1;
+
 export async function ensureStore() {
   const { dataDir, storeFile } = getStorePaths();
   try {
-    await fs.mkdir(dataDir, { recursive: true });
+    if (ensuredDir !== dataDir) {
+      await fs.mkdir(dataDir, { recursive: true });
+      ensuredDir = dataDir;
+    }
     try {
       await fs.access(storeFile);
     } catch {
@@ -390,6 +425,10 @@ export async function ensureStore() {
       }
       memoryStore = structuredClone(initialData);
       await fs.writeFile(/*turbopackIgnore: true*/ storeFile, JSON.stringify(initialData, null, 2), "utf8");
+      const st = await fs.stat(/*turbopackIgnore: true*/ storeFile).catch(() => null);
+      cachedStoreFile = storeFile;
+      cachedMtimeMs = st ? st.mtimeMs : Date.now();
+      cachedSize = st ? st.size : -1;
     }
   } catch {
     if (!memoryStore) {
@@ -402,9 +441,21 @@ export async function readStore() {
   const { storeFile } = getStorePaths();
   await ensureStore();
   try {
+    const st = await fs.stat(/*turbopackIgnore: true*/ storeFile);
+    if (
+      memoryStore &&
+      cachedStoreFile === storeFile &&
+      st.mtimeMs === cachedMtimeMs &&
+      st.size === cachedSize
+    ) {
+      return memoryStore;
+    }
     const file = await fs.readFile(/*turbopackIgnore: true*/ storeFile, "utf8");
     const parsed = JSON.parse(file);
     memoryStore = parsed;
+    cachedStoreFile = storeFile;
+    cachedMtimeMs = st.mtimeMs;
+    cachedSize = st.size;
     return parsed;
   } catch {
     if (!memoryStore) {
@@ -420,6 +471,10 @@ export async function writeStore(nextStore) {
   await ensureStore();
   try {
     await fs.writeFile(/*turbopackIgnore: true*/ storeFile, JSON.stringify(nextStore, null, 2), "utf8");
+    const st = await fs.stat(/*turbopackIgnore: true*/ storeFile).catch(() => null);
+    cachedStoreFile = storeFile;
+    cachedMtimeMs = st ? st.mtimeMs : Date.now();
+    cachedSize = st ? st.size : -1;
   } catch {
     // Keep memoryStore updated even if serverless temp storage cannot be written
   }
@@ -472,8 +527,13 @@ export async function listApplications(filters = {}) {
   if (filters.citizenId) {
     apps = apps.filter((a) => a.citizenId === filters.citizenId);
   }
+  if (filters.assignedOfficerId) {
+    apps = apps.filter((a) => a.assignedOfficerId === filters.assignedOfficerId);
+  }
   if (filters.department) {
-    apps = apps.filter((a) => a.department.toLowerCase() === filters.department.toLowerCase());
+    apps = apps.filter((a) =>
+      departmentsMatch(a.department, filters.department, store.departments)
+    );
   }
   if (filters.status && filters.status !== "All") {
     apps = apps.filter((a) => a.status === filters.status);
@@ -588,7 +648,10 @@ export async function updateAppeal(id, updates) {
   store.appeals[idx] = {
     ...store.appeals[idx],
     ...updates,
-    resolvedAt: updates.status === "Allowed" || updates.status === "Rejected" ? new Date().toISOString() : store.appeals[idx].resolvedAt,
+    resolvedAt:
+      updates.status === "Allowed" || updates.status === "Rejected"
+        ? new Date().toISOString()
+        : store.appeals[idx].resolvedAt,
   };
   await writeStore(store);
   return store.appeals[idx];
@@ -606,6 +669,18 @@ export async function addDepartment(dept) {
   store.departments.push(dept);
   await writeStore(store);
   return dept;
+}
+
+export async function updateDepartment(id, updates) {
+  const store = await readStore();
+  const idx = (store.departments || []).findIndex((d) => d.id === id);
+  if (idx === -1) return null;
+  store.departments[idx] = {
+    ...store.departments[idx],
+    ...updates,
+  };
+  await writeStore(store);
+  return store.departments[idx];
 }
 
 export async function deleteDepartment(id) {
@@ -650,11 +725,11 @@ export async function getAuditLogs() {
   return store.auditLogs || [];
 }
 
-// Analytics Aggregator
-export async function getAnalyticsSummary() {
+// Analytics Aggregator (supports full portal view OR officer-scoped subset)
+export async function getAnalyticsSummary(scopedApps = null, scopedAppeals = null) {
   const store = await readStore();
-  const apps = store.applications || [];
-  const appealsList = store.appeals || [];
+  const apps = Array.isArray(scopedApps) ? scopedApps : store.applications || [];
+  const appealsList = Array.isArray(scopedAppeals) ? scopedAppeals : store.appeals || [];
   const now = Date.now();
 
   const total = apps.length;
@@ -674,7 +749,6 @@ export async function getAnalyticsSummary() {
     return a.deadlineDate && new Date(a.deadlineDate).getTime() < now;
   }).length;
 
-  // Compute real average processing / elapsed days
   let elapsedSum = 0;
   for (const a of apps) {
     const start = new Date(a.filingDate || a.createdAt).getTime();
@@ -685,7 +759,6 @@ export async function getAnalyticsSummary() {
   const statutoryComplianceRate =
     total > 0 ? Number((((total - overdueCount) / total) * 100).toFixed(1)) : 100;
 
-  // Category breakdown
   const categoryCounts = {};
   for (const a of apps) {
     const cat = a.category || "Other";
@@ -693,7 +766,6 @@ export async function getAnalyticsSummary() {
   }
   const categoryData = Object.entries(categoryCounts).map(([name, count]) => ({ name, count }));
 
-  // Department breakdown (use short names for crisp chart labels)
   const departmentCounts = {};
   for (const a of apps) {
     const dept = (a.department || "General").replace(/\s+Department$/i, "");
@@ -701,7 +773,6 @@ export async function getAnalyticsSummary() {
   }
   const departmentData = Object.entries(departmentCounts).map(([name, count]) => ({ name, count }));
 
-  // Monthly activity grouped from stored filings (sorted chronologically)
   const monthBuckets = {};
   for (const a of apps) {
     const d = new Date(a.filingDate || a.createdAt);
@@ -722,7 +793,6 @@ export async function getAnalyticsSummary() {
     .sort((a, b) => a.sortTs - b.sortTs)
     .map(({ sortTs, ...rest }) => rest);
 
-  // Average AI confidence per category
   const confBuckets = {};
   for (const a of apps) {
     const cat = a.aiAnalysis?.predictedCategory || a.category || "Other";

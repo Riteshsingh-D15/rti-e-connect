@@ -62,7 +62,7 @@ function SidebarContent({ role, pathname, onNavigate }) {
   const items = NAV[role] || NAV.CITIZEN;
 
   return (
-    <div className="flex h-full flex-col justify-between bg-gradient-to-b from-[#F2F6FA]/95 to-[#EBF2F9]/95 backdrop-blur-md border-r border-[#D9E3EF] text-slate-700">
+    <div className="flex h-full flex-col justify-between bg-gradient-to-b from-[#F2F6FA] to-[#EBF2F9] border-r border-[#D9E3EF] text-slate-700">
       {/* Brand Header */}
       <div>
         <div className="flex items-center justify-between px-6 py-6 border-b border-slate-200/60">

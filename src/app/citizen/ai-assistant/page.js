@@ -6,6 +6,7 @@ import { ArrowRight, Send, Bot, Loader2 } from "lucide-react";
 import { RoleShell } from "@/components/layout/role-shell";
 import { VoiceMicButton } from "@/components/ui/voice-mic-button";
 import { useLanguage } from "@/components/providers/language-provider";
+import { analyzeKeywordRouting } from "@/lib/routing-rules";
 
 const PROMPT_SUGGESTIONS = [
   "How to file an RTI?",
@@ -73,12 +74,20 @@ export default function AIAssistantPage() {
       const data = await res.json();
 
       let reply = "";
+      const routeMatch = analyzeKeywordRouting({ subject: textToSend });
+
       if (textToSend.toLowerCase().includes("how to file")) {
         reply =
-          "To file an RTI:\n1. Identify the public authority / department.\n2. Draft concise, specific questions under Section 6(1).\n3. Pay the ₹10 statutory application fee (BPL citizens are exempt).\n4. Submit online or by post. The PIO must respond within 30 days.";
-      } else if (textToSend.toLowerCase().includes("road")) {
-        reply =
-          "Road-related information is typically handled by the Ministry of Road Transport & Highways (NHAI for national highways) or State Public Works Department (PWD) / Municipal Corporation for local city roads.";
+          "To file an RTI:\n1. Describe your issue using clear words like 'road', 'school', 'hospital', 'water', 'electricity', or 'police'.\n2. Our Word-Router automatically assigns it strictly to the matching department & dedicated PIO officer.\n3. Draft specific Section 6(1) questions (or click Generate with AI) and submit.\n4. Track updates in real time across the 30-day statutory window (48 hours for Life & Liberty).";
+      } else if (routeMatch.matchedBy === "keyword") {
+        const officerLabel = routeMatch.defaultOfficer
+          ? `${routeMatch.defaultOfficer.name} (${routeMatch.department})`
+          : routeMatch.department;
+        reply = `Matched exclusive keyword(s) [${routeMatch.matchedKeywords.join(
+          ", "
+        )}].\n\nYour RTI will route strictly to: **${
+          routeMatch.department
+        } (${routeMatch.code})**.\nDedicated PIO Assigned: **${officerLabel}**.\nNo other department officer receives or views this work.`;
       } else if (textToSend.toLowerCase().includes("generate")) {
         reply =
           "I can help generate a formal RTI draft for you! Head to the 'File RTI' page or tell me the topic and department, and I'll structure the exact Section 6(1) questions.";

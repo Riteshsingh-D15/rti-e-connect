@@ -15,10 +15,24 @@ import {
   Scale,
   Printer,
   ArrowRight,
+  MessageSquareWarning,
+  Send,
+  CheckCircle2,
+  Download,
 } from "lucide-react";
 import { RoleShell } from "@/components/layout/role-shell";
 import { FormAPrintModal } from "@/components/forms/form-a-print-modal";
 import { useLanguage } from "@/components/providers/language-provider";
+import {
+  getLocalSyncedApplications,
+  mergeAndRehydrateApplications,
+  publishApplicationSync,
+  subscribeApplicationSync,
+} from "@/lib/realtime-sync";
+import {
+  downloadVerifiedReport,
+  isOfficerVerificationCompleted,
+} from "@/lib/report-download";
 
 function TrackContent() {
   const { t } = useLanguage();
@@ -31,6 +45,9 @@ function TrackContent() {
   const [userApplications, setUserApplications] = useState([]);
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const [formAOpen, setFormAOpen] = useState(false);
+  const [clarifyReply, setClarifyReply] = useState("");
+  const [sendingClarify, setSendingClarify] = useState(false);
+  const [clarifyFeedback, setClarifyFeedback] = useState({ type: "", message: "" });
   const dropdownRef = useRef(null);
   const refInputRef = useRef(refInput);
 
@@ -39,10 +56,15 @@ function TrackContent() {
   }, [refInput]);
 
   const [appData, setAppData] = useState({
+    id: "",
     ref: "RTI-2026-PWD-6170",
     subject: "Ward 14 Streetlight LED Replacement Expenditure FY 2025-26",
     department: "Public Works Department",
+    assignedOfficerName: "",
     status: "Response Sent",
+    clarificationResponse: "",
+    officialResponse: null,
+    statusHistory: [],
     currentStage: 4, // 1 to 4
     dates: {
       submitted: "Nov 18, 2026",
@@ -59,10 +81,33 @@ function TrackContent() {
     setTrackNotice("");
 
     try {
-      const res = await fetch(`/api/applications?ref=${encodeURIComponent(target)}`);
+      const res = await fetch(
+        `/api/applications?ref=${encodeURIComponent(target)}&ts=${Date.now()}`,
+        { cache: "no-store" }
+      );
       const data = await res.json();
-      if (res.ok && data) {
-        const item = Array.isArray(data) ? data[0] : data.application || data;
+      const serverItem =
+        res.ok && data
+          ? Array.isArray(data)
+            ? data[0]
+            : data.application || data
+          : null;
+      const localMatch = getLocalSyncedApplications().find(
+        (a) => a.referenceNumber?.toLowerCase() === target.toLowerCase()
+      );
+      const resolvedItem =
+        serverItem && serverItem.referenceNumber ? serverItem : localMatch;
+
+      if ((!serverItem || !serverItem.referenceNumber) && localMatch) {
+        fetch("/api/applications/sync", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ applications: [localMatch] }),
+        }).catch(() => {});
+      }
+
+      if (resolvedItem) {
+        const item = resolvedItem;
         if (item && item.referenceNumber) {
           let stage = 1;
           if (
@@ -110,10 +155,16 @@ function TrackContent() {
             : "Nov 19, 2026";
 
           setAppData({
+            id: item.id || "",
             ref: item.referenceNumber,
             subject: item.subject || "RTI Application",
             department: item.department || "Public Works Department",
+            assignedOfficerName: item.assignedOfficerName || "",
             status: item.status || "Submitted",
+            clarificationResponse: item.clarificationResponse || "",
+            officialResponse: item.officialResponse || null,
+            statusHistory: Array.isArray(item.statusHistory) ? item.statusHistory : [],
+            rawApplication: item,
             currentStage: stage,
             dates: {
               submitted: filingDateStr,
@@ -135,10 +186,15 @@ function TrackContent() {
       );
       // Fallback
       setAppData({
+        id: "",
         ref: target,
         subject: "RTI Application",
         department: "Public Authority",
+        assignedOfficerName: "",
         status: "Submitted",
+        clarificationResponse: "",
+        officialResponse: null,
+        statusHistory: [],
         currentStage: 1,
         dates: {
           submitted: "Nov 18, 2026",
@@ -176,12 +232,18 @@ function TrackContent() {
         handleTrack(initialRef);
       }
       try {
-        const res = await fetch("/api/applications");
+        const res = await fetch(`/api/applications?ts=${Date.now()}`, {
+          cache: "no-store",
+        });
         const data = await res.json();
         if (isMounted && res.ok && Array.isArray(data)) {
-          setUserApplications(data);
-          if (!initialRef && data.length > 0) {
-            const first = data[0];
+          const merged = await mergeAndRehydrateApplications(data, {
+            role: "CITIZEN",
+          });
+          if (!isMounted) return;
+          setUserApplications(merged);
+          if (!initialRef && merged.length > 0) {
+            const first = merged[0];
             setRefInput(first.referenceNumber);
             handleTrack(first.referenceNumber);
           }
@@ -191,8 +253,23 @@ function TrackContent() {
       }
     }
     initTrack();
+
+    const unsubscribe = subscribeApplicationSync(() => {
+      if (isMounted && refInputRef.current) {
+        handleTrack(refInputRef.current);
+      }
+    });
+    const onFocus = () => {
+      if (isMounted && refInputRef.current) {
+        handleTrack(refInputRef.current);
+      }
+    };
+    window.addEventListener("focus", onFocus);
+
     return () => {
       isMounted = false;
+      unsubscribe();
+      window.removeEventListener("focus", onFocus);
     };
   }, [initialRef, handleTrack]);
 
@@ -233,6 +310,56 @@ function TrackContent() {
         return "bg-indigo-50 text-indigo-700 border-indigo-200";
       default:
         return "bg-blue-50 text-blue-700 border-blue-200";
+    }
+  };
+
+  const latestClarifyEntry = [...(appData.statusHistory || [])]
+    .reverse()
+    .find((h) => h.status === "Awaiting Clarification");
+
+  const handleSubmitClarification = async (e) => {
+    e.preventDefault();
+    if (!appData.id) return;
+    const trimmed = clarifyReply.trim();
+    if (trimmed.length < 10) {
+      setClarifyFeedback({
+        type: "error",
+        message: "Please write at least 10 characters addressing the PIO's clarification request.",
+      });
+      return;
+    }
+
+    setSendingClarify(true);
+    setClarifyFeedback({ type: "", message: "" });
+    try {
+      const res = await fetch(`/api/applications/${appData.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ clarificationReply: trimmed }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setClarifyFeedback({
+          type: "error",
+          message: data.error || "Unable to submit clarification reply.",
+        });
+      } else {
+        publishApplicationSync(data.application);
+        setClarifyReply("");
+        setClarifyFeedback({
+          type: "success",
+          message:
+            "Clarification sent to the Public Information Officer. Your RTI is back Under Review.",
+        });
+        await handleTrack(data.application.referenceNumber);
+      }
+    } catch {
+      setClarifyFeedback({
+        type: "error",
+        message: "Network error while sending clarification. Please try again.",
+      });
+    } finally {
+      setSendingClarify(false);
     }
   };
 
@@ -547,14 +674,27 @@ function TrackContent() {
               </div>
 
               <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-blue-100">
-                <button
-                  type="button"
-                  onClick={() => setFormAOpen(true)}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 transition"
-                >
-                  <Printer className="h-3.5 w-3.5 text-[#1D63ED]" />
-                  <span>{t("downloadFormA")}</span>
-                </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setFormAOpen(true)}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 transition"
+                  >
+                    <Printer className="h-3.5 w-3.5 text-[#1D63ED]" />
+                    <span>{t("downloadFormA")}</span>
+                  </button>
+
+                  {isOfficerVerificationCompleted(appData.rawApplication) && (
+                    <button
+                      type="button"
+                      onClick={() => downloadVerifiedReport(appData.rawApplication)}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-3 py-1.5 text-[11px] font-bold text-emerald-800 shadow-2xs hover:bg-emerald-600 hover:text-white transition"
+                    >
+                      <Download className="h-3.5 w-3.5" />
+                      <span>Download Verified Report</span>
+                    </button>
+                  )}
+                </div>
 
                 <Link
                   href={`/citizen/appeals?ref=${encodeURIComponent(appData.ref)}`}
@@ -582,6 +722,176 @@ function TrackContent() {
           </div>
         </div>
       </div>
+
+      {/* Citizen Clarification Request / Response Card (Section 5(3)) */}
+      {(appData.status === "Awaiting Clarification" ||
+        appData.clarificationResponse ||
+        clarifyFeedback.message) && (
+        <div
+          className={`rounded-2xl border p-5 sm:p-6 shadow-xs backdrop-blur-xs space-y-3 ${
+            appData.status === "Awaiting Clarification"
+              ? "border-amber-300 bg-amber-50/90"
+              : "border-emerald-200 bg-emerald-50/80"
+          }`}
+        >
+          {clarifyFeedback.message && (
+            <div
+              className={`rounded-xl border px-3.5 py-2.5 text-xs font-semibold ${
+                clarifyFeedback.type === "error"
+                  ? "border-rose-200 bg-rose-50 text-rose-800"
+                  : "border-emerald-300 bg-white text-emerald-800"
+              }`}
+            >
+              {clarifyFeedback.message}
+            </div>
+          )}
+
+          {appData.status === "Awaiting Clarification" && appData.id && (
+            <div className="space-y-3">
+              <div className="flex items-start gap-2.5">
+                <MessageSquareWarning className="h-5 w-5 text-amber-700 shrink-0 mt-0.5" />
+                <div>
+                  <h3 className="text-sm font-bold text-amber-950">
+                    Clarification Requested by PIO (Section 5(3))
+                  </h3>
+                  <p className="text-xs text-amber-800 mt-0.5">
+                    Requested by{" "}
+                    <strong>
+                      {latestClarifyEntry?.updatedBy ||
+                        appData.assignedOfficerName ||
+                        "Public Information Officer"}
+                    </strong>
+                  </p>
+                  <div className="mt-2 rounded-xl border border-amber-200 bg-white p-3 text-xs sm:text-sm text-slate-800">
+                    {latestClarifyEntry?.remarks
+                      ? latestClarifyEntry.remarks.replace(
+                          /^Clarification Requested:\s*/i,
+                          ""
+                        )
+                      : "The assigned PIO requires additional specifics (such as ward/block number, document period, or record reference) to process your RTI."}
+                  </div>
+                </div>
+              </div>
+
+              <form onSubmit={handleSubmitClarification} className="space-y-2.5">
+                <label className="block text-xs font-bold text-amber-950">
+                  Your Clarification Reply (Sent Directly to Assigned PIO Desk)
+                </label>
+                <textarea
+                  rows={3}
+                  required
+                  value={clarifyReply}
+                  onChange={(e) => setClarifyReply(e.target.value)}
+                  placeholder="Provide exact dates, ward/locality numbers, or document particulars requested above (min 10 chars)..."
+                  className="w-full rounded-xl border border-amber-300 bg-white p-3 text-xs sm:text-sm text-slate-800 focus:border-[#2563EB] focus:outline-none focus:ring-2 focus:ring-blue-100"
+                />
+                <div className="flex justify-end">
+                  <button
+                    type="submit"
+                    disabled={sendingClarify}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-amber-600 px-4 py-2 text-xs font-bold text-white shadow-xs hover:bg-amber-700 disabled:opacity-50"
+                  >
+                    {sendingClarify ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Send className="h-3.5 w-3.5" />
+                    )}
+                    <span>
+                      {sendingClarify
+                        ? "Submitting Clarification..."
+                        : "Submit Clarification to PIO"}
+                    </span>
+                  </button>
+                </div>
+              </form>
+            </div>
+          )}
+
+          {appData.clarificationResponse &&
+            appData.status !== "Awaiting Clarification" && (
+              <div className="flex items-start gap-2.5 text-xs">
+                <CheckCircle2 className="h-4 w-4 text-emerald-700 shrink-0 mt-0.5" />
+                <div>
+                  <p className="font-bold text-emerald-900">
+                    Your Submitted Clarification (Delivered to PIO)
+                  </p>
+                  <p className="mt-1 text-slate-700">
+                    {appData.clarificationResponse}
+                  </p>
+                </div>
+              </div>
+            )}
+        </div>
+      )}
+
+      {/* Official PIO Reply Card (When Sent) */}
+      {appData.officialResponse?.status === "Sent" && (
+        <div className="rounded-2xl border border-emerald-200 bg-white/95 p-5 sm:p-6 shadow-xs space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2">
+            <h3 className="text-sm font-bold text-[#102A43] flex items-center gap-1.5">
+              <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+              Official Section 7(1) PIO Response Issued
+            </h3>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-[11px] font-semibold text-emerald-700">
+                Approved by {appData.officialResponse.approvedBy || appData.assignedOfficerName || "PIO"}
+              </span>
+              {appData.rawApplication && (
+                <button
+                  type="button"
+                  onClick={() => downloadVerifiedReport(appData.rawApplication)}
+                  className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-emerald-700 transition"
+                >
+                  <Download className="h-3 w-3" />
+                  <span>Download Report</span>
+                </button>
+              )}
+            </div>
+          </div>
+          <p className="text-xs sm:text-sm font-semibold text-slate-900">
+            {appData.officialResponse.subject}
+          </p>
+          <p className="text-xs sm:text-sm text-slate-700 whitespace-pre-line leading-relaxed">
+            {appData.officialResponse.pointWiseResponse ||
+              appData.officialResponse.responseText}
+          </p>
+        </div>
+      )}
+
+      {/* Live Audit Milestones */}
+      {Array.isArray(appData.statusHistory) && appData.statusHistory.length > 0 && (
+        <div className="rounded-2xl border border-white/80 bg-white/95 p-5 shadow-xs space-y-3">
+          <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+            Case Audit Timeline ({appData.statusHistory.length} updates)
+          </h3>
+          <div className="space-y-2">
+            {[...appData.statusHistory].reverse().map((entry) => (
+              <div
+                key={entry.id}
+                className="flex flex-wrap items-start justify-between gap-2 rounded-xl border border-slate-100 bg-slate-50/70 px-3.5 py-2.5 text-xs"
+              >
+                <div className="space-y-0.5">
+                  <div className="flex items-center gap-2">
+                    <span className="font-bold text-[#102A43]">{entry.status}</span>
+                    <span className="text-slate-400">&bull;</span>
+                    <span className="text-slate-600">{entry.updatedBy}</span>
+                  </div>
+                  <p className="text-slate-600">{entry.remarks}</p>
+                </div>
+                <span className="font-mono text-[10.5px] text-slate-400">
+                  {entry.createdAt
+                    ? new Date(entry.createdAt).toLocaleDateString("en-IN", {
+                        day: "2-digit",
+                        month: "short",
+                        year: "numeric",
+                      })
+                    : ""}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       <FormAPrintModal
         open={formAOpen}

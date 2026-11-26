@@ -17,6 +17,12 @@ import {
   Search,
 } from "lucide-react";
 
+import { subscribeApplicationSync } from "@/lib/realtime-sync";
+
+const NOTIF_CACHE_TTL_MS = 8000;
+let cachedNotifications = null;
+let cachedNotificationsAt = 0;
+
 function notificationTime(value) {
   const date = new Date(value);
   return Number.isNaN(date.getTime())
@@ -39,7 +45,9 @@ export function PageHeader({
   const { data: session } = useSession();
   const { lang, toggleLang, t } = useLanguage();
   const [open, setOpen] = useState(false);
-  const [notifications, setNotifications] = useState([]);
+  const [notifications, setNotifications] = useState(
+    () => cachedNotifications || []
+  );
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [quickRef, setQuickRef] = useState("");
@@ -48,12 +56,15 @@ export function PageHeader({
     setLoading(true);
     setError("");
     try {
-      const response = await fetch("/api/notifications");
+      const response = await fetch("/api/notifications", { cache: "no-store" });
       const data = await response.json();
       if (!response.ok) {
         throw new Error(data.error || "Unable to load notifications.");
       }
-      setNotifications(Array.isArray(data) ? data : []);
+      const list = Array.isArray(data) ? data : [];
+      cachedNotifications = list;
+      cachedNotificationsAt = Date.now();
+      setNotifications(list);
     } catch (requestError) {
       setError(requestError.message || "Unable to load notifications.");
     } finally {
@@ -63,16 +74,35 @@ export function PageHeader({
 
   useEffect(() => {
     let active = true;
-    fetch("/api/notifications")
-      .then((res) => (res.ok ? res.json() : []))
-      .then((data) => {
-        if (active && Array.isArray(data)) {
-          setNotifications(data);
-        }
-      })
-      .catch(() => {});
+    const now = Date.now();
+    if (!cachedNotifications || now - cachedNotificationsAt > NOTIF_CACHE_TTL_MS) {
+      fetch("/api/notifications", { cache: "no-store" })
+        .then((res) => (res.ok ? res.json() : []))
+        .then((data) => {
+          if (active && Array.isArray(data)) {
+            cachedNotifications = data;
+            cachedNotificationsAt = Date.now();
+            setNotifications(data);
+          }
+        })
+        .catch(() => {});
+    }
+    const unsub = subscribeApplicationSync(() => {
+      cachedNotificationsAt = 0;
+      fetch("/api/notifications", { cache: "no-store" })
+        .then((res) => (res.ok ? res.json() : []))
+        .then((data) => {
+          if (active && Array.isArray(data)) {
+            cachedNotifications = data;
+            cachedNotificationsAt = Date.now();
+            setNotifications(data);
+          }
+        })
+        .catch(() => {});
+    });
     return () => {
       active = false;
+      unsub();
     };
   }, []);
 
@@ -93,13 +123,15 @@ export function PageHeader({
         body: JSON.stringify({ id: notification.id }),
       });
       if (response.ok) {
-        setNotifications((current) =>
-          current.map((item) =>
+        setNotifications((current) => {
+          const next = current.map((item) =>
             item.id === notification.id
               ? { ...item, isRead: true, read: true }
               : item
-          )
-        );
+          );
+          cachedNotifications = next;
+          return next;
+        });
       }
     } catch {}
   };
@@ -112,9 +144,15 @@ export function PageHeader({
         body: JSON.stringify({ markAll: true }),
       });
       if (response.ok) {
-        setNotifications((current) =>
-          current.map((item) => ({ ...item, isRead: true, read: true }))
-        );
+        setNotifications((current) => {
+          const next = current.map((item) => ({
+            ...item,
+            isRead: true,
+            read: true,
+          }));
+          cachedNotifications = next;
+          return next;
+        });
       }
     } catch {}
   };
@@ -206,7 +244,7 @@ export function PageHeader({
           >
             <Bell className="h-4 w-4" />
             {unreadCount > 0 ? (
-              <span className="absolute 0 top-0 right-0 flex h-2 w-2 rounded-full bg-blue-600 ring-2 ring-white" />
+              <span className="absolute top-0 right-0 flex h-2 w-2 rounded-full bg-blue-600 ring-2 ring-white" />
             ) : null}
           </button>
 
@@ -312,7 +350,13 @@ export function PageHeader({
 
         {/* User Avatar Circle */}
         <Link
-          href={userRole === "CITIZEN" ? "/citizen/profile" : "#"}
+          href={
+            userRole === "CITIZEN"
+              ? "/citizen/profile"
+              : userRole === "GOVERNMENT OFFICER"
+              ? "/officer/dashboard"
+              : "/admin/dashboard"
+          }
           className="flex h-8 w-8 items-center justify-center rounded-full bg-[#102A43] text-white font-bold text-xs shadow-xs hover:ring-2 hover:ring-blue-300 transition-all"
         >
           {userInitial}

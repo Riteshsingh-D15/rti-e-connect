@@ -1,14 +1,18 @@
 import { NextResponse } from "next/server";
 import {
-  getApplicationById,
-  updateApplication,
   addAuditLog,
   addNotification,
+  getApplicationById,
+  readStore,
+  updateApplication,
 } from "@/lib/data-store";
 import { requireApiAuth } from "@/lib/api-auth";
+import { isApplicationAssignedToOfficer } from "@/lib/routing-rules";
+
+export const dynamic = "force-dynamic";
 
 export async function GET(request) {
-  const { session, errorResponse } = await requireApiAuth();
+  const { userRecord, errorResponse } = await requireApiAuth();
   if (errorResponse) return errorResponse;
 
   try {
@@ -22,6 +26,7 @@ export async function GET(request) {
       );
     }
 
+    const store = await readStore();
     const app = await getApplicationById(appId);
     if (!app) {
       return NextResponse.json(
@@ -31,20 +36,32 @@ export async function GET(request) {
     }
 
     if (
-      session.user.role === "CITIZEN" &&
-      app.citizenId !== session.user.id
+      userRecord.role === "CITIZEN" &&
+      app.citizenId !== userRecord.id
     ) {
       return NextResponse.json({ error: "Access denied" }, { status: 403 });
     }
 
-    return NextResponse.json(app.officialResponse || null);
+    if (
+      userRecord.role === "GOVERNMENT OFFICER" &&
+      !isApplicationAssignedToOfficer(app, userRecord, store.departments)
+    ) {
+      return NextResponse.json(
+        { error: "Access denied: RTI belongs to another department/officer." },
+        { status: 403 }
+      );
+    }
+
+    return NextResponse.json(app.officialResponse || null, {
+      headers: { "Cache-Control": "no-store, max-age=0" },
+    });
   } catch (error) {
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
 }
 
 export async function POST(request) {
-  const { session, errorResponse } = await requireApiAuth([
+  const { userRecord, errorResponse } = await requireApiAuth([
     "GOVERNMENT OFFICER",
     "ADMINISTRATOR",
   ]);
@@ -58,6 +75,8 @@ export async function POST(request) {
       responseText,
       pointWiseResponse,
       legalProvisions,
+      signatureName,
+      signatureImage,
       status = "Draft",
     } = body;
 
@@ -75,6 +94,7 @@ export async function POST(request) {
       );
     }
 
+    const store = await readStore();
     const app = await getApplicationById(applicationId);
     if (!app) {
       return NextResponse.json(
@@ -83,9 +103,35 @@ export async function POST(request) {
       );
     }
 
-    const officerUser = session.user;
+    if (
+      userRecord.role === "GOVERNMENT OFFICER" &&
+      !isApplicationAssignedToOfficer(app, userRecord, store.departments)
+    ) {
+      return NextResponse.json(
+        {
+          error:
+            "Access denied: only the designated department PIO assigned to this RTI may respond.",
+        },
+        { status: 403 }
+      );
+    }
+
     const isApproved = status === "Approved" || status === "Sent";
     const isSent = status === "Sent";
+    const nowIso = new Date().toISOString();
+    const cleanSignerName =
+      String(signatureName || "").trim() || userRecord.name || "PIO Officer";
+    const safeSigImage =
+      typeof signatureImage === "string" &&
+      signatureImage.startsWith("data:image/png;base64,") &&
+      signatureImage.length < 250000
+        ? signatureImage
+        : app.officialResponse?.signatureImage || null;
+    const signatureId =
+      app.officialResponse?.signatureId ||
+      `ESIGN-${String(app.referenceNumber || "RTI")
+        .replace(/[^A-Z0-9]/gi, "")
+        .slice(-8)}-${Date.now().toString(36).toUpperCase()}`;
 
     const officialResponse = {
       id: app.officialResponse?.id || `resp-${Date.now()}`,
@@ -94,13 +140,19 @@ export async function POST(request) {
       pointWiseResponse: pointWiseResponse || "",
       legalProvisions: legalProvisions || "RTI Act 2005 - Section 7(1)",
       status,
-      approvedBy: isApproved ? officerUser.name : null,
+      approvedBy: isApproved ? cleanSignerName : null,
+      signerDesignation:
+        userRecord.designation || "Public Information Officer (PIO)",
+      signatureName: cleanSignerName,
+      signatureImage: safeSigImage,
+      signatureId: isApproved ? signatureId : null,
+      signedAt: isApproved ? nowIso : null,
       missingInfoFlag: Boolean(body.missingInfoFlag),
       approvedAt: isApproved
-        ? app.officialResponse?.approvedAt || new Date().toISOString()
+        ? app.officialResponse?.approvedAt || nowIso
         : null,
-      sentAt: isSent ? new Date().toISOString() : null,
-      updatedAt: new Date().toISOString(),
+      sentAt: isSent ? nowIso : null,
+      updatedAt: nowIso,
     };
 
     const newAppStatus = isSent
@@ -117,7 +169,7 @@ export async function POST(request) {
         : isApproved
         ? "Response reviewed and marked as approved by PIO."
         : "Draft response saved for officer review.",
-      updatedBy: officerUser.name,
+      updatedBy: userRecord.name,
       createdAt: new Date().toISOString(),
     };
 
@@ -128,8 +180,8 @@ export async function POST(request) {
     });
 
     await addAuditLog({
-      userId: officerUser.id,
-      userName: officerUser.name,
+      userId: userRecord.id,
+      userName: userRecord.name,
       action: isSent
         ? "DISPATCH_RESPONSE"
         : isApproved

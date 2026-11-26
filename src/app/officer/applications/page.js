@@ -1,26 +1,38 @@
 "use client";
 
-import { Suspense, useEffect, useMemo, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
+import { useSession } from "next-auth/react";
 import {
   ArrowRightLeft,
   Bot,
   CheckCircle2,
+  Download,
   ExternalLink,
   FileEdit,
   FileText,
   Flame,
   Lock,
   MessageSquareWarning,
+  RefreshCw,
   Search,
   Send,
   XCircle,
 } from "lucide-react";
 import { RoleShell } from "@/components/layout/role-shell";
+import {
+  mergeAndRehydrateApplications,
+  publishApplicationSync,
+  subscribeApplicationSync,
+} from "@/lib/realtime-sync";
 import { Alert, Card, EmptyState, StatusBadge } from "@/components/ui";
 import { Button } from "@/components/ui/button";
 import { formatDate } from "@/lib/utils";
+import {
+  downloadVerifiedReport,
+  isOfficerVerificationCompleted,
+} from "@/lib/report-download";
 
 const STATUS_OPTIONS = [
   "Submitted",
@@ -34,6 +46,7 @@ const STATUS_OPTIONS = [
 ];
 
 function OfficerApplicationsContent() {
+  const { data: session, status: authStatus } = useSession();
   const searchParams = useSearchParams();
   const focusId = searchParams.get("id");
 
@@ -55,49 +68,126 @@ function OfficerApplicationsContent() {
   const [clarifyPrompt, setClarifyPrompt] = useState("");
 
   const [saving, setSaving] = useState(false);
+  const [syncing, setSyncing] = useState(false);
+  const [lastSyncedAt, setLastSyncedAt] = useState("");
   const [feedback, setFeedback] = useState({ type: "", message: "" });
+  const selectedIdRef = useRef("");
+
+  useEffect(() => {
+    selectedIdRef.current = selectedId;
+  }, [selectedId]);
+
+  const loadApplications = useCallback(
+    async ({ showSpinner = false, isInitial = false } = {}) => {
+      if (authStatus === "loading") return;
+      if (showSpinner) setSyncing(true);
+      try {
+        const requests = [
+          fetch(`/api/applications?ts=${Date.now()}`, { cache: "no-store" }),
+        ];
+        if (isInitial) {
+          requests.push(fetch("/api/departments", { cache: "no-store" }));
+        }
+
+        const [appsRes, deptRes] = await Promise.all(requests);
+        const appsData = appsRes.ok ? await appsRes.json() : [];
+        const rawList = Array.isArray(appsData) ? appsData : [];
+        const mergedList = session?.user?.id
+          ? await mergeAndRehydrateApplications(rawList, {
+              role: session.user.role || "GOVERNMENT OFFICER",
+              userId: session.user.id,
+              department: session.user.department || "",
+            })
+          : rawList;
+
+        let deptNames = null;
+        if (deptRes) {
+          const deptData = deptRes.ok ? await deptRes.json() : [];
+          deptNames = Array.isArray(deptData)
+            ? deptData.map((d) => d.name)
+            : [
+                "Public Works Department",
+                "Education Department",
+                "Health and Family Welfare Department",
+              ];
+          setDepartments(deptNames);
+        }
+
+        setApplications(mergedList);
+        setLastSyncedAt(
+          new Date().toLocaleTimeString("en-IN", {
+            hour: "2-digit",
+            minute: "2-digit",
+            second: "2-digit",
+          })
+        );
+
+        const currentSelectedStillExists =
+          selectedIdRef.current &&
+          mergedList.some((a) => a.id === selectedIdRef.current);
+
+        if (!currentSelectedStillExists) {
+          const preferred =
+            (focusId && mergedList.find((a) => a.id === focusId)) ||
+            mergedList[0];
+          if (preferred) {
+            selectedIdRef.current = preferred.id;
+            setSelectedId(preferred.id);
+            setNewStatus(preferred.status);
+            setInternalNotes(preferred.internalNotes || "");
+            if (deptNames) {
+              setTransferDept(
+                deptNames.find((d) => d !== preferred.department) ||
+                  deptNames[0] ||
+                  ""
+              );
+            }
+          }
+        }
+      } catch {
+        if (isInitial) {
+          setFeedback({
+            type: "error",
+            message: "Failed to load officer docket.",
+          });
+        }
+      } finally {
+        if (isInitial) setLoading(false);
+        if (showSpinner) setSyncing(false);
+      }
+    },
+    [focusId, authStatus, session]
+  );
 
   useEffect(() => {
     let active = true;
-    async function load() {
-      try {
-        const [appsRes, deptRes] = await Promise.all([
-          fetch("/api/applications"),
-          fetch("/api/departments"),
-        ]);
-        const appsData = appsRes.ok ? await appsRes.json() : [];
-        const deptData = deptRes.ok ? await deptRes.json() : [];
-
-        if (!active) return;
-        const appList = Array.isArray(appsData) ? appsData : [];
-        const deptNames = Array.isArray(deptData)
-          ? deptData.map((d) => d.name)
-          : ["Public Works Department", "Education Department", "Health and Family Welfare Department"];
-
-        setApplications(appList);
-        setDepartments(deptNames);
-
-        const preferred =
-          (focusId && appList.find((a) => a.id === focusId)) || appList[0];
-        if (preferred) {
-          setSelectedId(preferred.id);
-          setNewStatus(preferred.status);
-          setInternalNotes(preferred.internalNotes || "");
-          setTransferDept(deptNames.find((d) => d !== preferred.department) || deptNames[0] || "");
-        }
-      } catch {
-        if (active) {
-          setFeedback({ type: "error", message: "Failed to load officer docket." });
-        }
-      } finally {
-        if (active) setLoading(false);
-      }
+    async function init() {
+      if (!active) return;
+      await loadApplications({ isInitial: true });
     }
-    load();
+    init();
+
+    const unsubscribe = subscribeApplicationSync(() => {
+      if (active) loadApplications({ showSpinner: false });
+    });
+    const onFocus = () => {
+      if (active) loadApplications({ showSpinner: false });
+    };
+    window.addEventListener("focus", onFocus);
+
+    const interval = setInterval(() => {
+      if (active && document.visibilityState === "visible") {
+        loadApplications({ showSpinner: false });
+      }
+    }, 5000);
+
     return () => {
       active = false;
+      unsubscribe();
+      window.removeEventListener("focus", onFocus);
+      clearInterval(interval);
     };
-  }, [focusId]);
+  }, [loadApplications]);
 
   const filteredApps = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -140,10 +230,19 @@ function OfficerApplicationsContent() {
       const data = await res.json();
       if (!res.ok) {
         setFeedback({ type: "error", message: data.error || "Update failed." });
+      } else if (data.transferredOut) {
+        setApplications((prev) => prev.filter((item) => item.id !== selected.id));
+        setSelectedId("");
+        publishApplicationSync(data.application);
+        setFeedback({
+          type: "success",
+          message: `Transferred ${data.application.referenceNumber} to ${data.application.department} (assigned to ${data.application.assignedOfficerName}) — removed from your exclusive queue.`,
+        });
       } else {
         setApplications((prev) =>
           prev.map((item) => (item.id === selected.id ? data.application : item))
         );
+        publishApplicationSync(data.application);
         setNewStatus(data.application.status);
         setFeedback({ type: "success", message: successMessage });
       }
@@ -205,9 +304,34 @@ function OfficerApplicationsContent() {
   return (
     <RoleShell
       title="Officer RTI Queue & Case Dossier"
-      subtitle="Inspect citizen submissions, verify AI insights, request clarifications, or transfer under Section 6(3)."
+      subtitle={`Exclusive desk: ${
+        session?.user?.department || "Assigned PIO Wing"
+      } — only filings routed to your department appear here.`}
       userRole="GOVERNMENT OFFICER"
     >
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50/70 px-4 py-2.5 text-xs">
+        <div className="flex flex-wrap items-center gap-2 font-semibold text-[#102A43]">
+          <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
+          <span>
+            Exclusive Jurisdiction: {session?.user?.department || "Loading PIO Dept..."}
+          </span>
+          <span className="text-slate-400">·</span>
+          <span className="text-slate-600 font-medium">
+            {applications.length} assigned case(s) · Real-time 4s auto-sync{" "}
+            {lastSyncedAt ? `(Synced ${lastSyncedAt})` : ""}
+          </span>
+        </div>
+        <button
+          type="button"
+          onClick={() => loadApplications({ showSpinner: true })}
+          disabled={syncing}
+          className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-300 bg-white px-3 py-1.5 font-semibold text-[#102A43] hover:bg-emerald-100/60 disabled:opacity-60"
+        >
+          <RefreshCw className={`h-3.5 w-3.5 ${syncing ? "animate-spin" : ""}`} />
+          {syncing ? "Syncing..." : "Refresh Queue"}
+        </button>
+      </div>
+
       {feedback.message && (
         <Alert
           type={feedback.type === "error" ? "error" : "success"}
@@ -321,11 +445,29 @@ function OfficerApplicationsContent() {
                             BPL Fee Exempt
                           </span>
                         )}
+                        {Array.isArray(selected.aiAnalysis?.matchedKeywords) &&
+                          selected.aiAnalysis.matchedKeywords.length > 0 && (
+                            <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-blue-50 text-[#2563EB] border border-blue-200">
+                              Word Lock: {selected.aiAnalysis.matchedKeywords.slice(0, 3).join(", ")}
+                            </span>
+                          )}
                       </div>
                       <h2 className="text-xl font-bold text-[#102A43]">{selected.subject}</h2>
                     </div>
 
                     <div className="flex flex-wrap gap-2">
+                      {isOfficerVerificationCompleted(selected) && (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() => downloadVerifiedReport(selected)}
+                          className="gap-1.5 border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-600 hover:text-white"
+                        >
+                          <Download className="w-4 h-4" />
+                          Download Report
+                        </Button>
+                      )}
                       <Button
                         type="button"
                         variant="warning"

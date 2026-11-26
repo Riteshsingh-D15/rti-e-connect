@@ -22,6 +22,8 @@ import {
 import { Alert, Card } from "@/components/ui";
 import { Button } from "@/components/ui/button";
 
+import { ROUTING_DEPARTMENTS } from "@/lib/routing-rules";
+
 const ROLE_PRESETS = [
   {
     key: "CITIZEN",
@@ -34,7 +36,7 @@ const ROLE_PRESETS = [
   {
     key: "GOVERNMENT OFFICER",
     label: "PIO Officer",
-    subtitle: "Draft & approve replies",
+    subtitle: "Word-routed dept desk",
     email: "officer@example.com",
     password: "password123",
     icon: UserCheck,
@@ -48,6 +50,14 @@ const ROLE_PRESETS = [
     icon: ShieldCheck,
   },
 ];
+
+const OFFICER_WING_PRESETS = ROUTING_DEPARTMENTS.map((d) => ({
+  code: d.code,
+  department: d.name,
+  officerName: d.defaultOfficer.name,
+  email: d.defaultOfficer.email,
+  sampleWord: d.keywords[0] || d.code.toLowerCase(),
+}));
 
 function resolveHomeRoute(role) {
   if (role === "GOVERNMENT OFFICER") return "/officer/dashboard";
@@ -224,7 +234,7 @@ function LoginFormContent() {
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                   {ROLE_PRESETS.map((preset) => {
                     const Icon = preset.icon;
-                    const active = selectedRole === preset.key && form.email === preset.email;
+                    const active = selectedRole === preset.key;
                     return (
                       <button
                         key={preset.key}
@@ -255,6 +265,49 @@ function LoginFormContent() {
                     );
                   })}
                 </div>
+
+                {selectedRole === "GOVERNMENT OFFICER" && (
+                  <div className="mt-3 rounded-xl border border-blue-200/80 bg-[#F8FAFC] p-3 space-y-2">
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-[#102A43]">
+                      Choose Department PIO Desk (Word-Locked Access)
+                    </p>
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
+                      {OFFICER_WING_PRESETS.map((wing) => {
+                        const wingActive = form.email === wing.email;
+                        return (
+                          <button
+                            key={wing.email}
+                            type="button"
+                            onClick={() => {
+                              setForm({
+                                email: wing.email,
+                                password: "password123",
+                              });
+                              setError("");
+                            }}
+                            className={`rounded-lg border px-2 py-1.5 text-left transition ${
+                              wingActive
+                                ? "border-[#2563EB] bg-[#EFF6FF] text-[#102A43] ring-1 ring-[#2563EB]/30"
+                                : "border-slate-200 bg-white text-slate-600 hover:border-slate-300"
+                            }`}
+                          >
+                            <div className="flex items-center justify-between gap-1">
+                              <span className="font-mono text-[10px] font-bold text-[#2563EB]">
+                                {wing.code}
+                              </span>
+                              <span className="text-[9.5px] text-slate-400">
+                                &ldquo;{wing.sampleWord}&rdquo;
+                              </span>
+                            </div>
+                            <p className="text-[11px] font-semibold truncate">
+                              {wing.officerName}
+                            </p>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
               </div>
 
               {error && (

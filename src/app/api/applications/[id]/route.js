@@ -3,50 +3,82 @@ import {
   addAuditLog,
   addNotification,
   getApplicationById,
+  readStore,
   updateApplication,
 } from "@/lib/data-store";
-import { updateApplicationStatus } from "@/services/applications";
+import {
+  transferApplicationToDepartment,
+  updateApplicationStatus,
+} from "@/services/applications";
 import { requireApiAuth } from "@/lib/api-auth";
+import {
+  departmentsMatch,
+  findOfficerForDepartment,
+  isApplicationAssignedToOfficer,
+  normalizeDepartmentName,
+} from "@/lib/routing-rules";
+
+export const dynamic = "force-dynamic";
 
 export async function GET(request, { params }) {
-  const { session, errorResponse } = await requireApiAuth();
+  const { userRecord, errorResponse } = await requireApiAuth();
   if (errorResponse) return errorResponse;
 
   try {
     const { id } = await params;
+    const store = await readStore();
     const application = await getApplicationById(id);
     if (!application) {
       return NextResponse.json(
         { error: "Application not found" },
-        { status: 404 }
+        { status: 404, headers: { "Cache-Control": "no-store, max-age=0" } }
       );
     }
 
     if (
-      session.user.role === "CITIZEN" &&
-      application.citizenId !== session.user.id
+      userRecord.role === "CITIZEN" &&
+      application.citizenId !== userRecord.id
     ) {
       return NextResponse.json({ error: "Access denied" }, { status: 403 });
     }
 
-    if (session.user.role === "CITIZEN") {
-      const { internalNotes, ...citizenSafe } = application;
-      return NextResponse.json(citizenSafe);
+    if (
+      userRecord.role === "GOVERNMENT OFFICER" &&
+      !isApplicationAssignedToOfficer(
+        application,
+        userRecord,
+        store.departments
+      )
+    ) {
+      return NextResponse.json(
+        { error: "Access denied: RTI belongs to another department/PIO." },
+        { status: 403 }
+      );
     }
 
-    return NextResponse.json(application);
+    if (userRecord.role === "CITIZEN") {
+      const { internalNotes, ...citizenSafe } = application;
+      return NextResponse.json(citizenSafe, {
+        headers: { "Cache-Control": "no-store, max-age=0" },
+      });
+    }
+
+    return NextResponse.json(application, {
+      headers: { "Cache-Control": "no-store, max-age=0" },
+    });
   } catch (error) {
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
 }
 
 export async function PATCH(request, { params }) {
-  const { session, errorResponse } = await requireApiAuth();
+  const { userRecord, errorResponse } = await requireApiAuth();
   if (errorResponse) return errorResponse;
 
   try {
     const { id } = await params;
     const body = await request.json();
+    const store = await readStore();
     const app = await getApplicationById(id);
 
     if (!app) {
@@ -56,11 +88,9 @@ export async function PATCH(request, { params }) {
       );
     }
 
-    const user = session.user;
-
     // Citizen self-service actions: clarification reply or withdrawal only
-    if (user.role === "CITIZEN") {
-      if (app.citizenId !== user.id) {
+    if (userRecord.role === "CITIZEN") {
+      if (app.citizenId !== userRecord.id) {
         return NextResponse.json({ error: "Access denied" }, { status: 403 });
       }
 
@@ -82,30 +112,34 @@ export async function PATCH(request, { params }) {
               id: `sh-${Date.now()}`,
               status: "Under Review",
               remarks: `Citizen submitted clarification: ${replyText}`,
-              updatedBy: user.name,
+              updatedBy: userRecord.name,
               createdAt: new Date().toISOString(),
             },
           ],
         });
 
-        await addNotification({
-          userId: app.assignedOfficerId || "user-officer-1",
-          title: "Citizen Clarification Received",
-          message: `Applicant responded to clarification request for ${app.referenceNumber}.`,
-          type: "info",
-          link: `/officer/applications?id=${app.id}`,
-        });
+        if (app.assignedOfficerId) {
+          await addNotification({
+            userId: app.assignedOfficerId,
+            title: "Citizen Clarification Received",
+            message: `Applicant responded to clarification request for ${app.referenceNumber}.`,
+            type: "info",
+            link: `/officer/applications?id=${app.id}`,
+          });
+        }
 
         await addAuditLog({
-          userId: user.id,
-          userName: user.name,
+          userId: userRecord.id,
+          userName: userRecord.name,
           action: "SUBMIT_CLARIFICATION",
           entityType: "RTIApplication",
           entityId: id,
           details: `Citizen provided clarification on ${app.referenceNumber}.`,
         });
 
-        return NextResponse.json({ success: true, application: updated });
+        const { internalNotes: _ignoredNotes, ...citizenSafe } = updated;
+        void _ignoredNotes;
+        return NextResponse.json({ success: true, application: citizenSafe });
       }
 
       if (body.action === "withdraw") {
@@ -119,9 +153,11 @@ export async function PATCH(request, { params }) {
           id,
           "Withdrawn",
           body.remarks || "Application voluntarily withdrawn by citizen applicant.",
-          user
+          userRecord
         );
-        return NextResponse.json({ success: true, application: updated });
+        const { internalNotes: _ignoredNotes2, ...citizenSafe } = updated;
+        void _ignoredNotes2;
+        return NextResponse.json({ success: true, application: citizenSafe });
       }
 
       return NextResponse.json(
@@ -130,19 +166,60 @@ export async function PATCH(request, { params }) {
       );
     }
 
-    // Officer & Administrator actions
+    // Strict Officer jurisdiction check: officer cannot mutate another officer/dept case
+    if (
+      userRecord.role === "GOVERNMENT OFFICER" &&
+      !isApplicationAssignedToOfficer(app, userRecord, store.departments)
+    ) {
+      return NextResponse.json(
+        {
+          error:
+            "Access denied: this RTI application is assigned to another department/officer.",
+        },
+        { status: 403 }
+      );
+    }
+
+    // AI Verification / Override
     if (body.aiOverride) {
       const { category, department, note } = body.aiOverride;
+      const canonicalDept = department
+        ? normalizeDepartmentName(department, store.departments) || department
+        : app.department;
+
+      const deptChanged = !departmentsMatch(
+        canonicalDept,
+        app.department,
+        store.departments
+      );
+
+      let nextOfficerId = app.assignedOfficerId;
+      let nextOfficerName = app.assignedOfficerName;
+      if (deptChanged) {
+        const targetOfficer = findOfficerForDepartment(
+          canonicalDept,
+          store.users,
+          store.applications,
+          null,
+          store.departments
+        );
+        nextOfficerId = targetOfficer?.id || null;
+        nextOfficerName =
+          targetOfficer?.name || `Unassigned (${canonicalDept} PIO)`;
+      }
+
       const updated = await updateApplication(id, {
         category: category || app.category,
-        department: department || app.department,
+        department: canonicalDept,
+        assignedOfficerId: nextOfficerId,
+        assignedOfficerName: nextOfficerName,
         aiAnalysis: {
           ...(app.aiAnalysis || {}),
           predictedCategory: category || app.aiAnalysis?.predictedCategory,
           recommendedDepartment:
-            department || app.aiAnalysis?.recommendedDepartment,
+            canonicalDept || app.aiAnalysis?.recommendedDepartment,
           isOverridden: true,
-          verifiedBy: user.name,
+          verifiedBy: userRecord.name,
           verifiedAt: new Date().toISOString(),
         },
         statusHistory: [
@@ -152,23 +229,43 @@ export async function PATCH(request, { params }) {
             status: app.status,
             remarks:
               note ||
-              `Officer reviewed AI classification (${category || app.category} / ${department || app.department}).`,
-            updatedBy: user.name,
+              `Verified/updated routing (${category || app.category} / ${canonicalDept} -> PIO: ${nextOfficerName}).`,
+            updatedBy: userRecord.name,
             createdAt: new Date().toISOString(),
           },
         ],
       });
 
+      if (deptChanged && nextOfficerId && nextOfficerId !== userRecord.id) {
+        await addNotification({
+          userId: nextOfficerId,
+          title: "RTI Re-Routed to Your Department",
+          message: `${app.referenceNumber} was routed to ${canonicalDept} and assigned to your desk.`,
+          type: "info",
+          link: `/officer/applications?id=${app.id}`,
+        });
+      }
+
       await addAuditLog({
-        userId: user.id,
-        userName: user.name,
+        userId: userRecord.id,
+        userName: userRecord.name,
         action: "VERIFY_AI_CLASSIFICATION",
         entityType: "RTIApplication",
         entityId: id,
-        details: `Verified/updated AI classification for ${app.referenceNumber} -> ${category || app.category}.`,
+        details: `Verified/updated routing for ${app.referenceNumber} -> ${canonicalDept} (${nextOfficerName}).`,
       });
 
-      return NextResponse.json({ success: true, application: updated });
+      return NextResponse.json({
+        success: true,
+        application: updated,
+        transferredOut:
+          userRecord.role === "GOVERNMENT OFFICER" &&
+          !isApplicationAssignedToOfficer(
+            updated,
+            userRecord,
+            store.departments
+          ),
+      });
     }
 
     if (body.status) {
@@ -176,7 +273,7 @@ export async function PATCH(request, { params }) {
         id,
         body.status,
         body.remarks,
-        user
+        userRecord
       );
       return NextResponse.json({ success: true, application: updated });
     }
@@ -186,8 +283,8 @@ export async function PATCH(request, { params }) {
         internalNotes: body.internalNotes,
       });
       await addAuditLog({
-        userId: user.id,
-        userName: user.name,
+        userId: userRecord.id,
+        userName: userRecord.name,
         action: "UPDATE_INTERNAL_NOTES",
         entityType: "RTIApplication",
         entityId: id,
@@ -196,56 +293,91 @@ export async function PATCH(request, { params }) {
       return NextResponse.json({ success: true, application: updated });
     }
 
+    // Section 6(3) transfer MUST reassign officer strictly within target department
     if (body.department) {
-      const updated = await updateApplication(id, {
-        department: body.department,
-        status: "Transferred",
-        statusHistory: [
-          ...(app.statusHistory || []),
-          {
-            id: `sh-${Date.now()}`,
-            status: "Transferred",
-            remarks: `Application transferred to ${body.department} under Section 6(3) of RTI Act, 2005.`,
-            updatedBy: user.name,
-            createdAt: new Date().toISOString(),
-          },
-        ],
-      });
+      const { updated, targetDepartment, targetOfficer } =
+        await transferApplicationToDepartment(app, body.department, userRecord);
 
       await addAuditLog({
-        userId: user.id,
-        userName: user.name,
+        userId: userRecord.id,
+        userName: userRecord.name,
         action: "TRANSFER_SECTION_6_3",
         entityType: "RTIApplication",
         entityId: id,
-        details: `Transferred ${app.referenceNumber} to ${body.department}.`,
+        details: `Transferred ${app.referenceNumber} to ${targetDepartment} -> Reassigned to ${
+          targetOfficer?.name || "Department PIO"
+        }.`,
       });
 
       await addNotification({
         userId: app.citizenId,
         title: "RTI Transferred Under Section 6(3)",
-        message: `Your application ${app.referenceNumber} has been transferred to ${body.department}.`,
+        message: `Your application ${app.referenceNumber} has been transferred to ${targetDepartment} (${
+          targetOfficer?.name || "Designated PIO"
+        }).`,
         type: "info",
         link: `/citizen/track?ref=${app.referenceNumber}`,
       });
 
-      return NextResponse.json({ success: true, application: updated });
+      return NextResponse.json({
+        success: true,
+        application: updated,
+        transferredOut:
+          userRecord.role === "GOVERNMENT OFFICER" &&
+          !isApplicationAssignedToOfficer(
+            updated,
+            userRecord,
+            store.departments
+          ),
+      });
     }
 
-    if (body.assignedOfficerId && user.role === "ADMINISTRATOR") {
+    // Admin officer assignment must match the application's department!
+    if (body.assignedOfficerId && userRecord.role === "ADMINISTRATOR") {
+      const candidateOfficer = (store.users || []).find(
+        (u) =>
+          u.id === body.assignedOfficerId &&
+          u.role === "GOVERNMENT OFFICER" &&
+          u.isActive !== false
+      );
+
+      if (!candidateOfficer) {
+        return NextResponse.json(
+          { error: "Selected PIO officer not found or inactive." },
+          { status: 404 }
+        );
+      }
+
+      if (
+        !departmentsMatch(
+          candidateOfficer.department,
+          app.department,
+          store.departments
+        )
+      ) {
+        return NextResponse.json(
+          {
+            error: `Cross-department assignment blocked: ${candidateOfficer.name} belongs to "${candidateOfficer.department}", whereas this RTI belongs strictly to "${app.department}".`,
+          },
+          { status: 400 }
+        );
+      }
+
       const updated = await updateApplication(id, {
-        assignedOfficerId: body.assignedOfficerId,
-        assignedOfficerName: body.assignedOfficerName || "Designated PIO",
+        assignedOfficerId: candidateOfficer.id,
+        assignedOfficerName: candidateOfficer.name,
         status: app.status === "Submitted" ? "Officer Assigned" : app.status,
       });
+
       await addAuditLog({
-        userId: user.id,
-        userName: user.name,
+        userId: userRecord.id,
+        userName: userRecord.name,
         action: "REASSIGN_OFFICER",
         entityType: "RTIApplication",
         entityId: id,
-        details: `Reassigned ${app.referenceNumber} to ${body.assignedOfficerName}.`,
+        details: `Reassigned ${app.referenceNumber} within ${app.department} to ${candidateOfficer.name}.`,
       });
+
       return NextResponse.json({ success: true, application: updated });
     }
 

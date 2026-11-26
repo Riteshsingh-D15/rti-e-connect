@@ -47,8 +47,8 @@ export default function OfficerAIAnalysisPage() {
     async function load() {
       try {
         const [appRes, deptRes] = await Promise.all([
-          fetch("/api/applications"),
-          fetch("/api/departments"),
+          fetch(`/api/applications?ts=${Date.now()}`, { cache: "no-store" }),
+          fetch(`/api/departments?ts=${Date.now()}`, { cache: "no-store" }),
         ]);
         const apps = appRes.ok ? await appRes.json() : [];
         const depts = deptRes.ok ? await deptRes.json() : [];
@@ -100,6 +100,12 @@ export default function OfficerAIAnalysisPage() {
       const data = await res.json();
       if (!res.ok) {
         setFeedback({ type: "error", message: data.error || "Failed to save AI verification." });
+      } else if (data.transferredOut) {
+        setApplications((prev) => prev.filter((a) => a.id !== appId));
+        setFeedback({
+          type: "success",
+          message: `Re-routed ${data.application.referenceNumber} to ${data.application.department} (${data.application.assignedOfficerName}) and moved it off your desk.`,
+        });
       } else {
         setApplications((prev) =>
           prev.map((a) => (a.id === appId ? data.application : a))
@@ -195,18 +201,24 @@ export default function OfficerAIAnalysisPage() {
               <p className="text-sm font-bold text-[#102A43] mt-0.5">{sandboxResult.category}</p>
             </div>
             <div>
-              <span className="text-slate-500">Recommended Authority</span>
+              <span className="text-slate-500">Strict Keyword-Locked Authority</span>
               <p className="text-sm font-bold text-[#2563EB] mt-0.5">
                 {sandboxResult.department}
               </p>
             </div>
             <div>
-              <span className="text-slate-500">Confidence &amp; Keywords</span>
+              <span className="text-slate-500">Confidence &amp; Matched Trigger Words</span>
               <p className="text-sm font-bold text-emerald-700 mt-0.5">
-                {sandboxResult.confidenceScore || sandboxResult.confidence || 90}%
+                {sandboxResult.confidence <= 1
+                  ? Math.round(sandboxResult.confidence * 100)
+                  : sandboxResult.confidence}
+                %
               </p>
               <p className="text-slate-600 mt-0.5">
-                {(sandboxResult.keywords || []).slice(0, 4).join(", ")}
+                {Array.isArray(sandboxResult.matchedKeywords) &&
+                sandboxResult.matchedKeywords.length > 0
+                  ? `Locked words: ${sandboxResult.matchedKeywords.join(", ")}`
+                  : (sandboxResult.keywords || []).slice(0, 4).join(", ")}
               </p>
             </div>
           </div>

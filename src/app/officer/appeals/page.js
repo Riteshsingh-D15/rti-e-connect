@@ -29,8 +29,8 @@ export default function OfficerAppealsPage() {
     async function load() {
       try {
         const [appealRes, appRes] = await Promise.all([
-          fetch("/api/appeals"),
-          fetch("/api/applications"),
+          fetch(`/api/appeals?ts=${Date.now()}`, { cache: "no-store" }),
+          fetch(`/api/applications?ts=${Date.now()}`, { cache: "no-store" }),
         ]);
         const appealList = appealRes.ok ? await appealRes.json() : [];
         const appList = appRes.ok ? await appRes.json() : [];

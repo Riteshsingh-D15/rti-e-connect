@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import {
   listApplications,
   getApplicationByReference,
-  getUserById,
+  readStore,
 } from "@/lib/data-store";
 import { submitRTIApplication } from "@/services/applications";
 import {
@@ -10,59 +10,91 @@ import {
   quickRtiSubmissionSchema,
 } from "@/validations/application";
 import { requireApiAuth } from "@/lib/api-auth";
+import {
+  filterApplicationsForUser,
+  isApplicationAssignedToOfficer,
+} from "@/lib/routing-rules";
+
+export const dynamic = "force-dynamic";
 
 export async function GET(request) {
-  const { session, errorResponse } = await requireApiAuth();
+  const { userRecord, errorResponse } = await requireApiAuth();
   if (errorResponse) return errorResponse;
 
   try {
     const { searchParams } = new URL(request.url);
     const ref = searchParams.get("ref");
-    const isCitizen = session.user.role === "CITIZEN";
+    const isCitizen = userRecord.role === "CITIZEN";
+    const isOfficer = userRecord.role === "GOVERNMENT OFFICER";
+    const store = await readStore();
 
     if (ref) {
       const app = await getApplicationByReference(ref);
       if (!app) {
         return NextResponse.json(
           { error: "Application not found with that reference number" },
-          { status: 404 }
+          { status: 404, headers: { "Cache-Control": "no-store, max-age=0" } }
         );
       }
-      if (isCitizen && app.citizenId !== session.user.id) {
+      if (isCitizen && app.citizenId !== userRecord.id) {
         return NextResponse.json(
           { error: "You are only authorized to inspect your own RTI filings." },
-          { status: 403 }
+          { status: 403, headers: { "Cache-Control": "no-store, max-age=0" } }
         );
       }
-      // Hide confidential internal officer notes from citizens
+      if (
+        isOfficer &&
+        !isApplicationAssignedToOfficer(app, userRecord, store.departments)
+      ) {
+        return NextResponse.json(
+          {
+            error:
+              "Access denied: this RTI application belongs strictly to another department/PIO.",
+          },
+          { status: 403, headers: { "Cache-Control": "no-store, max-age=0" } }
+        );
+      }
       if (isCitizen) {
         const { internalNotes, ...citizenView } = app;
-        return NextResponse.json(citizenView);
+        return NextResponse.json(citizenView, {
+          headers: { "Cache-Control": "no-store, max-age=0" },
+        });
       }
-      return NextResponse.json(app);
+      return NextResponse.json(app, {
+        headers: { "Cache-Control": "no-store, max-age=0" },
+      });
     }
 
     const citizenId = isCitizen
-      ? session.user.id
+      ? userRecord.id
       : searchParams.get("citizenId") || undefined;
     const department = searchParams.get("department") || undefined;
     const status = searchParams.get("status") || undefined;
     const search = searchParams.get("search") || undefined;
 
-    const applications = await listApplications({
+    const rawApplications = await listApplications({
       citizenId,
       department,
       status,
       search,
     });
 
+    const scopedApplications = filterApplicationsForUser(
+      rawApplications,
+      userRecord,
+      store.departments
+    );
+
     if (isCitizen) {
       return NextResponse.json(
-        applications.map(({ internalNotes, ...rest }) => rest)
+        scopedApplications.map(({ internalNotes, ...rest }) => rest),
+        { headers: { "Cache-Control": "no-store, max-age=0" } }
       );
     }
 
-    return NextResponse.json(applications);
+    return NextResponse.json(scopedApplications, {
+      headers: { "Cache-Control": "no-store, max-age=0" },
+    });
   } catch (error) {
     return NextResponse.json(
       { error: error.message || "Failed to retrieve applications" },
@@ -72,7 +104,7 @@ export async function GET(request) {
 }
 
 export async function POST(request) {
-  const { session, errorResponse } = await requireApiAuth([
+  const { userRecord, errorResponse } = await requireApiAuth([
     "CITIZEN",
     "ADMINISTRATOR",
   ]);
@@ -94,20 +126,19 @@ export async function POST(request) {
       return NextResponse.json({ error: errorMsg }, { status: 400 });
     }
 
-    const userRecord = await getUserById(session.user.id);
     const enrichedBody = {
       ...body,
-      fullName: body.fullName || userRecord?.name || session.user.name || "Citizen Applicant",
-      email: body.email || userRecord?.email || session.user.email || "",
-      mobileNumber: body.mobileNumber || userRecord?.phone || "9876543210",
-      address: body.address || userRecord?.address || "India",
-      state: body.state || userRecord?.state || "Delhi",
-      district: body.district || userRecord?.district || "New Delhi",
-      preferredLanguage: body.preferredLanguage || userRecord?.preferredLanguage || "English",
+      fullName: body.fullName || userRecord.name || "Citizen Applicant",
+      email: body.email || userRecord.email || "",
+      mobileNumber: body.mobileNumber || "9876543210",
+      address: body.address || "India",
+      state: body.state || "Delhi",
+      district: body.district || "New Delhi",
+      preferredLanguage: body.preferredLanguage || "English",
     };
 
     const newApp = await submitRTIApplication(enrichedBody, {
-      id: session.user.id,
+      id: userRecord.id,
       name: enrichedBody.fullName,
       email: enrichedBody.email,
     });
@@ -117,7 +148,7 @@ export async function POST(request) {
         success: true,
         referenceNumber: newApp.referenceNumber,
         application: newApp,
-        message: "RTI application submitted and categorized successfully.",
+        message: `RTI submitted and strictly routed to ${newApp.department} (${newApp.assignedOfficerName}).`,
       },
       { status: 201 }
     );

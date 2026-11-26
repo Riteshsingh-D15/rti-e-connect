@@ -9,6 +9,10 @@ import {
   updateApplication,
 } from "@/lib/data-store";
 import { analyzeAdminIntelligence } from "@/services/ai/admin-intelligence";
+import { transferApplicationToDepartment } from "@/services/applications";
+import { departmentsMatch } from "@/lib/routing-rules";
+
+export const dynamic = "force-dynamic";
 
 export async function GET() {
   const { errorResponse } = await requireApiAuth(["ADMINISTRATOR"]);
@@ -17,7 +21,9 @@ export async function GET() {
   try {
     const [store, summary] = await Promise.all([readStore(), getAnalyticsSummary()]);
     const insights = analyzeAdminIntelligence({ store, summary });
-    return NextResponse.json(insights);
+    return NextResponse.json(insights, {
+      headers: { "Cache-Control": "no-store, max-age=0" },
+    });
   } catch (error) {
     return NextResponse.json(
       { error: error.message || "Failed to compute admin AI intelligence." },
@@ -27,15 +33,17 @@ export async function GET() {
 }
 
 export async function POST(request) {
-  const { session, errorResponse } = await requireApiAuth(["ADMINISTRATOR"]);
+  const { userRecord, errorResponse } = await requireApiAuth(["ADMINISTRATOR"]);
   if (errorResponse) return errorResponse;
 
   try {
     const body = await request.json();
-    const adminUser = session.user;
+    const adminUser = userRecord;
 
     if (body.action === "apply_rebalance") {
-      const reassignments = Array.isArray(body.reassignments) ? body.reassignments : [];
+      const reassignments = Array.isArray(body.reassignments)
+        ? body.reassignments
+        : [];
       if (reassignments.length === 0) {
         return NextResponse.json(
           { error: "No workload reassignments provided." },
@@ -43,22 +51,40 @@ export async function POST(request) {
         );
       }
 
+      const store = await readStore();
       const applied = [];
       for (const item of reassignments) {
         if (!item.appId || !item.toOfficerId) continue;
         const app = await getApplicationById(item.appId);
-        if (!app) continue;
+        const targetOfficer = (store.users || []).find(
+          (u) =>
+            u.id === item.toOfficerId &&
+            u.role === "GOVERNMENT OFFICER" &&
+            u.isActive !== false
+        );
+        if (!app || !targetOfficer) continue;
+
+        // Strict same-department protection
+        if (
+          !departmentsMatch(
+            targetOfficer.department,
+            app.department,
+            store.departments
+          )
+        ) {
+          continue;
+        }
 
         const updated = await updateApplication(item.appId, {
-          assignedOfficerId: item.toOfficerId,
-          assignedOfficerName: item.toOfficerName || "Designated PIO",
+          assignedOfficerId: targetOfficer.id,
+          assignedOfficerName: targetOfficer.name,
           status: app.status === "Submitted" ? "Officer Assigned" : app.status,
           statusHistory: [
             ...(app.statusHistory || []),
             {
               id: `sh-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
               status: app.status === "Submitted" ? "Officer Assigned" : app.status,
-              remarks: `AI Workload Rebalance executed by Admin (${adminUser.name}): Assigned to ${item.toOfficerName}.`,
+              remarks: `Department Alignment by Admin (${adminUser.name}): Assigned exclusively to ${targetOfficer.name} (${app.department}).`,
               updatedBy: adminUser.name,
               createdAt: new Date().toISOString(),
             },
@@ -71,7 +97,7 @@ export async function POST(request) {
           action: "AI_WORKLOAD_REBALANCE",
           entityType: "RTIApplication",
           entityId: item.appId,
-          details: `AI-balanced ${app.referenceNumber} -> ${item.toOfficerName} (${item.reason || "Queue balance"}).`,
+          details: `Aligned ${app.referenceNumber} -> ${targetOfficer.name} (${app.department}).`,
         });
 
         applied.push(updated);
@@ -95,23 +121,21 @@ export async function POST(request) {
 
       const app = await getApplicationById(appId);
       if (!app) {
-        return NextResponse.json({ error: "Application not found." }, { status: 404 });
+        return NextResponse.json(
+          { error: "Application not found." },
+          { status: 404 }
+        );
       }
 
-      const updated = await updateApplication(appId, {
-        department,
-        status: "Transferred",
-        statusHistory: [
-          ...(app.statusHistory || []),
-          {
-            id: `sh-${Date.now()}`,
-            status: "Transferred",
-            remarks: `AI Misrouting Correction (Sec 6(3)): Transferred from ${app.department} to ${department}.`,
-            updatedBy: adminUser.name,
-            createdAt: new Date().toISOString(),
-          },
-        ],
-      });
+      const { updated, targetDepartment, targetOfficer } =
+        await transferApplicationToDepartment(
+          app,
+          department,
+          adminUser,
+          `Keyword Misrouting Correction (Sec 6(3)): Transferred from ${app.department} to ${department} -> Assigned to ${
+            targetDepartment ? "designated PIO" : "department"
+          }.`
+        );
 
       await addAuditLog({
         userId: adminUser.id,
@@ -119,14 +143,18 @@ export async function POST(request) {
         action: "AI_TRANSFER_SECTION_6_3",
         entityType: "RTIApplication",
         entityId: appId,
-        details: `AI Section 6(3) transfer of ${app.referenceNumber} from "${app.department}" to "${department}".`,
+        details: `Section 6(3) transfer of ${app.referenceNumber} from "${app.department}" to "${targetDepartment}" -> PIO: ${
+          targetOfficer?.name || "Department Desk"
+        }.`,
       });
 
       if (app.citizenId) {
         await addNotification({
           userId: app.citizenId,
           title: "Department Corrected Under Section 6(3)",
-          message: `Your RTI ${app.referenceNumber} was routed to ${department} for accurate processing.`,
+          message: `Your RTI ${app.referenceNumber} was routed to ${targetDepartment} (${
+            targetOfficer?.name || "Designated PIO"
+          }).`,
           type: "info",
           link: `/citizen/track?ref=${encodeURIComponent(app.referenceNumber)}`,
         });
@@ -135,7 +163,10 @@ export async function POST(request) {
       return NextResponse.json({ success: true, application: updated });
     }
 
-    return NextResponse.json({ error: "Unsupported AI action." }, { status: 400 });
+    return NextResponse.json(
+      { error: "Unsupported AI action." },
+      { status: 400 }
+    );
   } catch (error) {
     return NextResponse.json(
       { error: error.message || "Admin AI action failed." },
