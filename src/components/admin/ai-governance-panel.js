@@ -40,8 +40,25 @@ export function AdminAIGovernancePanel() {
   }, []);
 
   useEffect(() => {
-    loadInsights();
-  }, [loadInsights]);
+    let active = true;
+    async function init() {
+      try {
+        const res = await fetch("/api/admin/ai-insights");
+        if (res.ok && active) {
+          const data = await res.json();
+          if (active) setInsights(data);
+        }
+      } catch {
+        // Keep UI clean if offline
+      } finally {
+        if (active) setLoading(false);
+      }
+    }
+    init();
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const handleApplyRebalance = async (recommendations) => {
     if (!recommendations?.length) return;
