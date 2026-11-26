@@ -15,7 +15,7 @@ export async function GET() {
 
     const deptsWithStats = departments.map((dept) => {
       const deptApps = applications.filter(
-        (a) => a.department.toLowerCase() === dept.name.toLowerCase()
+        (a) => (a.department || "").toLowerCase() === dept.name.toLowerCase()
       );
       return {
         ...dept,

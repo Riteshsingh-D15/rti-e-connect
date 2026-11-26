@@ -32,6 +32,7 @@ export default function ConstitutionRightsPage() {
           src="/images/landing/parliament-hero.png"
           alt="Parliament of India"
           fill
+          sizes="(max-width: 640px) 340px, (max-width: 768px) 520px, 680px"
           priority
           className="object-contain object-top-right filter saturate-[1.15]"
         />

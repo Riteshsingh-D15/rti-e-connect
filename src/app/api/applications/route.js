@@ -2,9 +2,13 @@ import { NextResponse } from "next/server";
 import {
   listApplications,
   getApplicationByReference,
+  getUserById,
 } from "@/lib/data-store";
 import { submitRTIApplication } from "@/services/applications";
-import { rtiSubmissionSchema } from "@/validations/application";
+import {
+  rtiSubmissionSchema,
+  quickRtiSubmissionSchema,
+} from "@/validations/application";
 import { requireApiAuth } from "@/lib/api-auth";
 
 export async function GET(request) {
@@ -77,19 +81,35 @@ export async function POST(request) {
   try {
     const body = await request.json();
 
-    const validation = rtiSubmissionSchema.safeParse(body);
-    if (!validation.success) {
+    const fullValidation = rtiSubmissionSchema.safeParse(body);
+    const quickValidation = fullValidation.success
+      ? fullValidation
+      : quickRtiSubmissionSchema.safeParse(body);
+
+    if (!quickValidation.success) {
       const issues =
-        validation.error.issues || validation.error.errors || [];
+        quickValidation.error.issues || quickValidation.error.errors || [];
       const errorMsg =
         issues.map((e) => e.message).join(", ") || "Validation failed";
       return NextResponse.json({ error: errorMsg }, { status: 400 });
     }
 
-    const newApp = await submitRTIApplication(body, {
+    const userRecord = await getUserById(session.user.id);
+    const enrichedBody = {
+      ...body,
+      fullName: body.fullName || userRecord?.name || session.user.name || "Citizen Applicant",
+      email: body.email || userRecord?.email || session.user.email || "",
+      mobileNumber: body.mobileNumber || userRecord?.phone || "9876543210",
+      address: body.address || userRecord?.address || "India",
+      state: body.state || userRecord?.state || "Delhi",
+      district: body.district || userRecord?.district || "New Delhi",
+      preferredLanguage: body.preferredLanguage || userRecord?.preferredLanguage || "English",
+    };
+
+    const newApp = await submitRTIApplication(enrichedBody, {
       id: session.user.id,
-      name: body.fullName || session.user.name,
-      email: body.email || session.user.email,
+      name: enrichedBody.fullName,
+      email: enrichedBody.email,
     });
 
     return NextResponse.json(

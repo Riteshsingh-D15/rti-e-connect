@@ -51,7 +51,15 @@ export async function submitRTIApplication(data, citizenUser) {
     ? "REV"
     : "GEN";
 
-  const referenceNumber = generateReferenceNumber(deptCode);
+  let referenceNumber = data.referenceNumber?.trim();
+  if (referenceNumber) {
+    const existingWithRef = await getApplicationByReference(referenceNumber);
+    if (existingWithRef) {
+      referenceNumber = generateReferenceNumber(deptCode);
+    }
+  } else {
+    referenceNumber = generateReferenceNumber(deptCode);
+  }
 
   // 3. Compute statutory response deadline (RTI Act Section 7(1): 30 days or 48h for Life & Liberty)
   const filingDate = new Date();

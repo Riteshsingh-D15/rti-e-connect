@@ -115,6 +115,7 @@ export default function FileRTIPage() {
   const [scanning, setScanning] = useState(false);
   const [scanResult, setScanResult] = useState(null);
   const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState("");
   const [submittedRef, setSubmittedRef] = useState(null);
   const [formAModalOpen, setFormAModalOpen] = useState(false);
 
@@ -179,25 +180,31 @@ export default function FileRTIPage() {
 
   const handleSubmitRTI = async () => {
     setSubmitting(true);
+    setSubmitError("");
     try {
       const refNo = `RTI-2026-${Math.floor(1000 + Math.random() * 9000)}`;
       const res = await fetch("/api/applications", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          subject: query || `RTI Application regarding ${department}`,
+          subject: query.trim() || `RTI Application regarding ${department}`,
           department,
-          question: questions || "Detailed information requested under Section 6(1).",
+          question:
+            questions.trim() ||
+            "1. Provide certified copies of official records and sanctioned work orders for FY 2025-26.",
           referenceNumber: refNo,
         }),
       });
+      const data = await res.json().catch(() => ({}));
       if (res.ok) {
-        setSubmittedRef(refNo);
+        setSubmittedRef(data.referenceNumber || data.application?.referenceNumber || refNo);
       } else {
-        setSubmittedRef(refNo);
+        setSubmitError(
+          data.error || "Unable to submit RTI application. Please verify your inputs."
+        );
       }
     } catch {
-      setSubmittedRef(`RTI-2026-${Math.floor(1000 + Math.random() * 9000)}`);
+      setSubmitError("Network error while filing RTI application. Please try again.");
     } finally {
       setSubmitting(false);
     }
@@ -312,6 +319,11 @@ export default function FileRTIPage() {
           <div className="grid grid-cols-1 gap-5 lg:grid-cols-12 items-start">
             {/* Left Form Card */}
             <div className="lg:col-span-7 rounded-2xl border border-white/80 bg-white/95 p-5 shadow-xs backdrop-blur-xs">
+              {submitError && (
+                <div className="mb-4 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-700">
+                  {submitError}
+                </div>
+              )}
               {step === 1 && (
                 <div className="space-y-4">
                   {/* Select Department */}

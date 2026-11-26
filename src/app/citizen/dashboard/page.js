@@ -36,6 +36,11 @@ export default async function CitizenDashboardPage() {
       "Department Identification",
       "Officer Assigned",
       "Under Review",
+      "Awaiting Clarification",
+      "Draft Prepared",
+      "Awaiting Approval",
+      "Transferred",
+      "Appeal Filed",
       "In Progress",
     ].includes(a.status)
   ).length;
@@ -44,33 +49,40 @@ export default async function CitizenDashboardPage() {
     ["Response Sent", "Completed", "Resolved"].includes(a.status)
   ).length;
 
-  // Format list items - use existing applications if available, otherwise show sample items from mockup
+  // Format list items - use existing applications if available, otherwise show sample items
   const displayItems =
     applications.length > 0
-      ? applications.slice(0, 5).map((app) => ({
-          ref: app.referenceNumber || `RTI-${app.id?.slice(0, 8)}`,
-          title: app.subject || "RTI Application",
-          status:
-            ["Response Sent", "Completed"].includes(app.status)
+      ? applications.slice(0, 5).map((app) => {
+          let statusTone = "green";
+          if (
+            ["Under Review", "Draft Prepared", "Awaiting Approval", "Transferred", "In Progress"].includes(
+              app.status
+            )
+          ) {
+            statusTone = "blue";
+          } else if (["Awaiting Clarification", "Appeal Filed"].includes(app.status)) {
+            statusTone = "amber";
+          } else if (["Rejected with Reason", "Withdrawn"].includes(app.status)) {
+            statusTone = "rose";
+          }
+
+          return {
+            ref: app.referenceNumber || `RTI-${app.id?.slice(0, 8)}`,
+            title: app.subject || "RTI Application",
+            status: ["Response Sent", "Completed"].includes(app.status)
               ? "Resolved"
-              : ["Under Review", "Draft Prepared"].includes(app.status)
-              ? "In Progress"
-              : "Submitted",
-          statusTone:
-            ["Response Sent", "Completed"].includes(app.status)
-              ? "green"
-              : ["Under Review", "Draft Prepared"].includes(app.status)
-              ? "blue"
-              : "green",
-          date: app.filingDate
-            ? new Date(app.filingDate).toLocaleDateString("en-US", {
-                month: "short",
-                day: "numeric",
-                year: "numeric",
-              })
-            : "Nov 18, 2026",
-          id: app.id || app.referenceNumber,
-        }))
+              : app.status || "Submitted",
+            statusTone,
+            date: app.filingDate
+              ? new Date(app.filingDate).toLocaleDateString("en-US", {
+                  month: "short",
+                  day: "numeric",
+                  year: "numeric",
+                })
+              : "Nov 18, 2026",
+            id: app.id || app.referenceNumber,
+          };
+        })
       : [
           {
             ref: "RTI-2026-1123",
@@ -90,9 +102,10 @@ export default async function CitizenDashboardPage() {
           },
         ];
 
-  const totalCount = Math.max(applications.length, 2);
-  const displayPending = Math.max(pendingCount, 1);
-  const displayResolved = Math.max(resolvedCount, 1);
+  const hasApps = applications.length > 0;
+  const totalCount = hasApps ? applications.length : 2;
+  const displayPending = hasApps ? pendingCount : 1;
+  const displayResolved = hasApps ? resolvedCount : 1;
   const userName = session?.user?.name || "Ritesh";
 
   return (
@@ -213,6 +226,10 @@ export default async function CitizenDashboardPage() {
                       className={`rounded-full px-2.5 py-0.5 text-[10.5px] font-semibold ${
                         item.statusTone === "green"
                           ? "bg-emerald-50 text-emerald-600 border border-emerald-100"
+                          : item.statusTone === "amber"
+                          ? "bg-amber-50 text-amber-700 border border-amber-200"
+                          : item.statusTone === "rose"
+                          ? "bg-rose-50 text-rose-700 border border-rose-200"
                           : "bg-blue-50 text-blue-600 border border-blue-100"
                       }`}
                     >

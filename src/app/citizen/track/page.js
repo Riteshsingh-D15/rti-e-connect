@@ -27,10 +27,16 @@ function TrackContent() {
 
   const [refInput, setRefInput] = useState(initialRef || "RTI-2026-PWD-6170");
   const [loading, setLoading] = useState(false);
+  const [trackNotice, setTrackNotice] = useState("");
   const [userApplications, setUserApplications] = useState([]);
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const [formAOpen, setFormAOpen] = useState(false);
   const dropdownRef = useRef(null);
+  const refInputRef = useRef(refInput);
+
+  useEffect(() => {
+    refInputRef.current = refInput;
+  }, [refInput]);
 
   const [appData, setAppData] = useState({
     ref: "RTI-2026-PWD-6170",
@@ -47,9 +53,10 @@ function TrackContent() {
   });
 
   const handleTrack = useCallback(async (searchTarget) => {
-    const target = (searchTarget || refInput).trim();
+    const target = (searchTarget ?? refInputRef.current).trim();
     if (!target) return;
     setLoading(true);
+    setTrackNotice("");
 
     try {
       const res = await fetch(`/api/applications?ref=${encodeURIComponent(target)}`);
@@ -63,6 +70,8 @@ function TrackContent() {
               "Under Review",
               "Officer Assigned",
               "Department Identification",
+              "Awaiting Clarification",
+              "Transferred",
               "In Progress",
               "AI Analysis",
             ].includes(item.status)
@@ -72,7 +81,9 @@ function TrackContent() {
             [
               "Draft Prepared",
               "Response Prepared",
+              "Awaiting Approval",
               "Under Final Approval",
+              "Appeal Filed",
             ].includes(item.status)
           ) {
             stage = 3;
@@ -118,6 +129,10 @@ function TrackContent() {
         }
       }
 
+      setTrackNotice(
+        data?.error ||
+          `No filing found matching "${target}". Showing reference status preview.`
+      );
       // Fallback
       setAppData({
         ref: target,
@@ -134,6 +149,7 @@ function TrackContent() {
       });
     } catch (e) {
       console.error("Track failed:", e);
+      setTrackNotice("Unable to reach server — showing cached reference status.");
       setAppData({
         ref: target,
         subject: "RTI Application",
@@ -150,7 +166,7 @@ function TrackContent() {
     } finally {
       setLoading(false);
     }
-  }, [refInput]);
+  }, []);
 
   // Fetch all applications filed by the user and handle initial tracking
   useEffect(() => {
@@ -233,6 +249,11 @@ function TrackContent() {
       </div>
 
       {/* Large Pill Search Bar with Dropdown Auto-Suggest */}
+      {trackNotice && (
+        <div className="max-w-2xl rounded-xl border border-amber-200 bg-amber-50/90 px-4 py-2 text-xs font-medium text-amber-800">
+          {trackNotice}
+        </div>
+      )}
       <div ref={dropdownRef} className="relative max-w-2xl z-30">
         <form
           onSubmit={(e) => {

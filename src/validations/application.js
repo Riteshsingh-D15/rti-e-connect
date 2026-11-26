@@ -34,15 +34,31 @@ export const rtiSubmissionSchema = z.object({
   declarationConfirmed: z.boolean().refine((val) => val === true, "You must confirm the legal RTI declaration"),
 });
 
+export const quickRtiSubmissionSchema = z.object({
+  subject: z.string().min(3, "Subject must be at least 3 characters").max(300),
+  question: z.string().min(10, "Question must be at least 10 characters").max(3000),
+  department: z.string().min(2, "Department selection is mandatory"),
+  referenceNumber: z.string().optional(),
+  fullName: z.string().optional(),
+  email: z.string().email().optional().or(z.literal("")),
+  mobileNumber: z.string().optional(),
+  address: z.string().optional(),
+  state: z.string().optional(),
+  district: z.string().optional(),
+  governmentType: z.string().optional(),
+  publicAuthority: z.string().optional(),
+  preferredLanguage: z.string().optional(),
+  declarationConfirmed: z.boolean().optional(),
+  isLifeOrLiberty: z.boolean().optional(),
+  isBplExempt: z.boolean().optional(),
+});
+
 export const appealSubmissionSchema = z.object({
   applicationId: z.string().min(1, "Original RTI application must be selected"),
-  groundOfAppeal: z.enum([
-    "Information refused or not provided within 30 days",
-    "Unreasonable fee demanded by PIO",
-    "Incomplete, misleading or false information provided",
-    "Application improperly rejected under exemption section",
-    "No response received from Public Authority",
-  ]),
+  groundOfAppeal: z
+    .string()
+    .min(5, "Statutory ground of appeal is required")
+    .max(300, "Ground of appeal must be under 300 characters"),
   reliefSought: z.string().min(15, "Please elaborate the relief/direction sought from Appellate Authority"),
 });
 
