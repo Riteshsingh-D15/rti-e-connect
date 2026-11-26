@@ -23,7 +23,7 @@ import {
   Building2,
   Settings,
   PieChart,
-  Landmark,
+  Home,
   Scale,
 } from "lucide-react";
 
@@ -35,7 +35,6 @@ const NAV = {
     { label: "Track Status", labelKey: "trackStatus", href: "/citizen/track", icon: Search },
     { label: "First Appeals", labelKey: "appeals", href: "/citizen/appeals", icon: Scale },
     { label: "Knowledge Base", labelKey: "knowledgeBase", href: "/citizen/knowledge-base", icon: BookOpen },
-    { label: "Constitution Rights", labelKey: "constitutionRights", href: "/constitution", icon: Landmark },
     { label: "Documents", labelKey: "documents", href: "/citizen/documents", icon: Folder },
     { label: "Profile", labelKey: "profile", href: "/citizen/profile", icon: User },
   ],
@@ -141,6 +140,18 @@ function SidebarContent({ role, pathname, onNavigate }) {
               );
             })}
 
+            {/* Back to Home Link (All Dashboards) */}
+            <li>
+              <Link
+                href="/"
+                onClick={onNavigate}
+                className="group flex w-full items-center gap-3.5 rounded-2xl px-4 py-2.5 text-xs font-medium text-slate-600 transition-all hover:bg-blue-50 hover:text-[#1D63ED]"
+              >
+                <Home className="h-4 w-4 shrink-0 text-slate-500 group-hover:text-[#1D63ED] transition-colors" />
+                <span>Back to Home</span>
+              </Link>
+            </li>
+
             {/* Logout Link */}
             <li>
               <button
@@ -156,10 +167,35 @@ function SidebarContent({ role, pathname, onNavigate }) {
         </nav>
       </div>
 
-      {/* Bottom Miniature Parliament House Widget */}
-      <div className="p-4 border-t border-slate-200/60">
+      {/* Bottom-Left 3D Constitution Book Logo + Parliament Footer */}
+      <div className="p-3.5 border-t border-slate-200/60 space-y-2.5">
+        <Link
+          href="/constitution"
+          onClick={onNavigate}
+          title="Open Indian Constitution Rights (RTI Highlighted)"
+          className="group flex items-center gap-2.5 rounded-xl bg-white/85 p-2 border border-blue-200/70 shadow-xs transition-all hover:border-[#1D63ED] hover:bg-blue-50/70"
+        >
+          <div className="relative h-12 w-14 shrink-0 transition-transform duration-300 group-hover:scale-110">
+            <Image
+              src="/images/dashboard/kb-book.png"
+              alt="Constitution Book"
+              fill
+              sizes="56px"
+              className="object-contain filter drop-shadow-sm"
+            />
+          </div>
+          <div className="min-w-0">
+            <div className="text-[10.5px] font-extrabold text-[#0C3273] leading-tight group-hover:text-[#1D63ED]">
+              Constitution Rights
+            </div>
+            <div className="text-[9.5px] font-medium text-slate-500 truncate">
+              RTI Art. 19(1)(a) &rarr;
+            </div>
+          </div>
+        </Link>
+
         <div className="overflow-hidden rounded-xl bg-white/70 p-2 border border-slate-200/60 shadow-xs">
-          <div className="relative h-16 w-full rounded-lg overflow-hidden bg-slate-100">
+          <div className="relative h-14 w-full rounded-lg overflow-hidden bg-slate-100">
             <Image
               src="/images/dashboard/sidebar-parliament.png"
               alt="Parliament of India"
@@ -168,7 +204,7 @@ function SidebarContent({ role, pathname, onNavigate }) {
               sizes="180px"
             />
           </div>
-          <div className="mt-2 text-center">
+          <div className="mt-1.5 text-center">
             <div className="text-[11px] font-bold text-slate-800 tracking-tight">
               {role === "CITIZEN" ? t("empowerTagline") : "Right to Information"}
             </div>

@@ -12,6 +12,7 @@ import {
   ChevronDown,
   CircleAlert,
   Globe,
+  Home,
   Menu,
   Search,
 } from "lucide-react";
@@ -167,8 +168,20 @@ export function PageHeader({
         </div>
       </form>
 
-      {/* Right Controls: Language Toggle, Notifications & User Avatar */}
-      <div className="flex shrink-0 items-center gap-2 sm:gap-3">
+      {/* Right Controls: Back to Home, Language Toggle, Notifications & User Avatar */}
+      <div className="flex shrink-0 items-center gap-2 sm:gap-2.5">
+        {/* Back to Home Button (All Dashboards: Citizen, Officer, Admin) */}
+        <Link
+          href="/"
+          title="Back to Home"
+          className="inline-flex items-center gap-1.5 rounded-full border border-slate-200/90 bg-white/90 px-3 py-1.5 text-[11px] font-bold text-[#0C3273] shadow-2xs transition hover:border-blue-300 hover:bg-blue-50"
+        >
+          <Home className="h-3.5 w-3.5 text-[#1D63ED]" />
+          <span className="hidden sm:inline">
+            {userRole === "CITIZEN" && lang === "hi" ? "होम" : "Back to Home"}
+          </span>
+        </Link>
+
         {userRole === "CITIZEN" && (
           <button
             type="button"

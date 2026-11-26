@@ -8,8 +8,8 @@ import {
   BookOpen,
   Gavel,
   Globe,
+  Home,
   Scale,
-  ShieldCheck,
   Sparkles,
   CheckCircle2,
   Landmark,
@@ -40,13 +40,21 @@ export default function ConstitutionRightsPage() {
       {/* Top Sticky Frosted Navbar */}
       <header className="sticky top-0 z-40 bg-[#E2EDFA]/80 backdrop-blur-md border-b border-white/70 shadow-xs px-4 sm:px-6 lg:px-8 py-3">
         <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2 sm:gap-3">
+            <Link
+              href="/"
+              className="inline-flex items-center gap-1.5 rounded-full border border-blue-200/80 bg-white/90 px-3.5 py-1.5 text-xs font-semibold text-[#0C3273] hover:bg-blue-50 transition"
+            >
+              <Home className="h-3.5 w-3.5 text-[#1D63ED]" />
+              <span>{lang === "hi" ? "होम पर वापस" : "Back to Home"}</span>
+            </Link>
+
             <Link
               href="/citizen/knowledge-base"
-              className="inline-flex items-center gap-1.5 rounded-full border border-slate-200/80 bg-white/90 px-3.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-blue-50 hover:text-[#1D63ED] transition"
+              className="hidden sm:inline-flex items-center gap-1.5 rounded-full border border-slate-200/80 bg-white/90 px-3.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-blue-50 hover:text-[#1D63ED] transition"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
-              <span>{lang === "hi" ? "ज्ञान कोष पर वापस जाएं" : "Back to Knowledge Base"}</span>
+              <span>{lang === "hi" ? "ज्ञान कोष" : "Knowledge Base"}</span>
             </Link>
 
             <Link href="/" className="hidden sm:flex items-center gap-2">

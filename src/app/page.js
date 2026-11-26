@@ -101,12 +101,6 @@ export default async function HomePage() {
             >
               About
             </Link>
-            <Link
-              href="/constitution"
-              className="px-3.5 py-1.5 rounded-full text-[#0C3273] hover:bg-blue-50 text-[13px] font-semibold transition-all"
-            >
-              Constitution Rights
-            </Link>
 
             {/* Right inside capsule: Theme Toggle + Divider + Login */}
             <div className="flex items-center gap-1.5 pl-2 ml-1 border-l border-slate-300/60">
@@ -146,14 +140,8 @@ export default async function HomePage() {
             </div>
           </nav>
 
-          {/* Mobile Right: Constitution & Login link */}
+          {/* Mobile Right: Login link */}
           <div className="flex lg:hidden items-center gap-2">
-            <Link
-              href="/constitution"
-              className="inline-flex items-center px-3 py-1.5 rounded-full bg-white/85 border border-blue-200 text-[#0C3273] text-xs font-semibold"
-            >
-              Rights
-            </Link>
             <Link
               href="/login"
               className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-[#0C3273] text-white text-xs font-semibold"
@@ -701,6 +689,32 @@ export default async function HomePage() {
           </div>
         </div>
       </footer>
+
+      {/* Fixed Bottom-Left 3D Constitution Book Logo Redirect */}
+      <Link
+        href="/constitution"
+        aria-label="Explore Constitution Rights & RTI Act"
+        title="Click to read Indian Constitution & Fundamental Rights (RTI Highlighted)"
+        className="group fixed bottom-4 left-4 sm:bottom-6 sm:left-6 z-50 flex items-center gap-2 rounded-2xl border border-white/85 bg-white/85 p-2 shadow-[0_12px_30px_rgba(12,50,115,0.18)] backdrop-blur-md transition-all duration-300 hover:-translate-y-1 hover:border-[#1D63ED] hover:bg-white hover:shadow-[0_18px_36px_rgba(29,99,237,0.24)]"
+      >
+        <div className="relative h-12 w-14 sm:h-14 sm:w-16 shrink-0 transition-transform duration-300 group-hover:scale-110">
+          <Image
+            src="/images/dashboard/kb-book.png"
+            alt="3D Constitution Book"
+            fill
+            sizes="64px"
+            className="object-contain filter drop-shadow-md"
+          />
+        </div>
+        <div className="hidden sm:block pr-2">
+          <div className="text-[10px] font-bold uppercase tracking-wider text-[#1D63ED]">
+            Constitution
+          </div>
+          <div className="text-xs font-extrabold text-[#0A2540] leading-tight">
+            Major Rights &amp; RTI
+          </div>
+        </div>
+      </Link>
     </div>
   );
 }
