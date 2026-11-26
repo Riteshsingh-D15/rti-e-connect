@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import {
   CheckCircle2,
   ExternalLink,
@@ -25,7 +26,10 @@ const GROUNDS = [
   "Public Information Officer failed to transfer under Section 6(3)",
 ];
 
-export default function CitizenAppealsPage() {
+function CitizenAppealsContent() {
+  const searchParams = useSearchParams();
+  const targetRef = searchParams.get("ref") || "";
+
   const [applications, setApplications] = useState([]);
   const [appeals, setAppeals] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -57,7 +61,21 @@ export default function CitizenAppealsPage() {
         setApplications(list);
         setAppeals(Array.isArray(appealData) ? appealData : []);
         if (list.length > 0) {
-          setForm((prev) => ({ ...prev, applicationId: list[0].id }));
+          const matched = targetRef
+            ? list.find(
+                (a) =>
+                  a.referenceNumber?.toLowerCase() === targetRef.toLowerCase() ||
+                  a.id === targetRef
+              )
+            : null;
+          setForm((prev) => ({
+            ...prev,
+            applicationId: matched ? matched.id : list[0].id,
+            reliefSought:
+              matched && !prev.reliefSought
+                ? `Requesting the First Appellate Authority to direct the PIO (${matched.department || "concerned department"}) to furnish complete certified records for application ${matched.referenceNumber} under Section 19(1).`
+                : prev.reliefSought,
+          }));
         }
       } catch {
         if (active) setError("Failed to load applications or appeals.");
@@ -69,7 +87,7 @@ export default function CitizenAppealsPage() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [targetRef]);
 
   const handleUploadAttachment = async (e) => {
     const file = e.target.files?.[0];
@@ -382,5 +400,13 @@ export default function CitizenAppealsPage() {
         </div>
       </div>
     </RoleShell>
+  );
+}
+
+export default function CitizenAppealsPage() {
+  return (
+    <Suspense fallback={<div className="p-8 text-xs text-slate-500">Loading First Appeals...</div>}>
+      <CitizenAppealsContent />
+    </Suspense>
   );
 }

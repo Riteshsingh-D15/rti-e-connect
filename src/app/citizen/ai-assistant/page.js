@@ -2,8 +2,10 @@
 
 import { useState, useRef, useEffect } from "react";
 import Image from "next/image";
-import { ArrowRight, ArrowLeft, Send, Bot, Loader2, Sparkles } from "lucide-react";
+import { ArrowRight, Send, Bot, Loader2 } from "lucide-react";
 import { RoleShell } from "@/components/layout/role-shell";
+import { VoiceMicButton } from "@/components/ui/voice-mic-button";
+import { useLanguage } from "@/components/providers/language-provider";
 
 const PROMPT_SUGGESTIONS = [
   "How to file an RTI?",
@@ -28,6 +30,7 @@ function generateMessageId(prefix) {
 }
 
 export default function AIAssistantPage() {
+  const { t, lang } = useLanguage();
   const [messages, setMessages] = useState(INITIAL_MESSAGES);
   const [inputValue, setInputValue] = useState("");
   const [loading, setLoading] = useState(false);
@@ -125,10 +128,10 @@ export default function AIAssistantPage() {
         <div className="flex items-start justify-between">
           <div>
             <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900">
-              AI RTI Assistant
+              {t("aiHeading")}
             </h1>
             <p className="mt-1 text-xs sm:text-sm font-medium text-slate-500">
-              Ask anything about RTI, and let AI help you!
+              {t("aiSub")}
             </p>
           </div>
 
@@ -218,11 +221,17 @@ export default function AIAssistantPage() {
               }}
               className="mt-4 flex items-center gap-2 pt-2 border-t border-slate-100"
             >
+              <VoiceMicButton
+                lang={lang}
+                onTranscript={(spoken) =>
+                  setInputValue((prev) => `${prev ? prev + " " : ""}${spoken}`)
+                }
+              />
               <input
                 type="text"
                 value={inputValue}
                 onChange={(e) => setInputValue(e.target.value)}
-                placeholder="Type your query here..."
+                placeholder={t("typeQuery")}
                 disabled={loading}
                 className="flex-1 rounded-full border border-slate-200/90 bg-slate-50/80 px-4 py-2.5 text-xs text-slate-800 placeholder:text-slate-400 focus:border-blue-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-100 transition-all"
               />

@@ -4,6 +4,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { usePathname } from "next/navigation";
 import { signOut, useSession } from "next-auth/react";
+import { useLanguage } from "@/components/providers/language-provider";
 import {
   LayoutGrid,
   Bot,
@@ -22,17 +23,21 @@ import {
   Building2,
   Settings,
   PieChart,
+  Landmark,
+  Scale,
 } from "lucide-react";
 
 const NAV = {
   CITIZEN: [
-    { label: "Dashboard", href: "/citizen/dashboard", icon: LayoutGrid },
-    { label: "AI Assistant", href: "/citizen/ai-assistant", icon: Bot },
-    { label: "File RTI", href: "/citizen/submit", icon: FileText },
-    { label: "Track Status", href: "/citizen/track", icon: Search },
-    { label: "Knowledge Base", href: "/citizen/knowledge-base", icon: BookOpen },
-    { label: "Documents", href: "/citizen/documents", icon: Folder },
-    { label: "Profile", href: "/citizen/profile", icon: User },
+    { label: "Dashboard", labelKey: "dashboard", href: "/citizen/dashboard", icon: LayoutGrid },
+    { label: "AI Assistant", labelKey: "aiAssistant", href: "/citizen/ai-assistant", icon: Bot },
+    { label: "File RTI", labelKey: "fileRti", href: "/citizen/submit", icon: FileText },
+    { label: "Track Status", labelKey: "trackStatus", href: "/citizen/track", icon: Search },
+    { label: "First Appeals", labelKey: "appeals", href: "/citizen/appeals", icon: Scale },
+    { label: "Knowledge Base", labelKey: "knowledgeBase", href: "/citizen/knowledge-base", icon: BookOpen },
+    { label: "Constitution Rights", labelKey: "constitutionRights", href: "/constitution", icon: Landmark },
+    { label: "Documents", labelKey: "documents", href: "/citizen/documents", icon: Folder },
+    { label: "Profile", labelKey: "profile", href: "/citizen/profile", icon: User },
   ],
   "GOVERNMENT OFFICER": [
     { label: "Dashboard", href: "/officer/dashboard", icon: LayoutGrid },
@@ -53,7 +58,8 @@ const NAV = {
 };
 
 function SidebarContent({ role, pathname, onNavigate }) {
-  const { data: session } = useSession();
+  useSession();
+  const { t } = useLanguage();
   const items = NAV[role] || NAV.CITIZEN;
 
   return (
@@ -101,7 +107,9 @@ function SidebarContent({ role, pathname, onNavigate }) {
         {/* Navigation Links */}
         <nav aria-label="Main navigation" className="px-3.5 py-4">
           <ul className="space-y-1">
-            {items.map(({ label, href, icon: Icon }) => {
+            {items.map(({ label, labelKey, href, icon: Icon }) => {
+              const displayLabel =
+                role === "CITIZEN" && labelKey ? t(labelKey) : label;
               const active =
                 pathname === href ||
                 (href !== "/citizen/dashboard" &&
@@ -127,7 +135,7 @@ function SidebarContent({ role, pathname, onNavigate }) {
                           : "text-slate-500 group-hover:text-slate-800"
                       }`}
                     />
-                    <span className="truncate">{label}</span>
+                    <span className="truncate">{displayLabel}</span>
                   </Link>
                 </li>
               );
@@ -141,7 +149,7 @@ function SidebarContent({ role, pathname, onNavigate }) {
                 className="group flex w-full items-center gap-3.5 rounded-2xl px-4 py-2.5 text-xs font-medium text-slate-600 transition-all hover:bg-rose-50 hover:text-rose-600 text-left"
               >
                 <LogOut className="h-4 w-4 shrink-0 text-slate-500 group-hover:text-rose-600 transition-colors" />
-                <span>Logout</span>
+                <span>{role === "CITIZEN" ? t("logout") : "Logout"}</span>
               </button>
             </li>
           </ul>
@@ -162,10 +170,10 @@ function SidebarContent({ role, pathname, onNavigate }) {
           </div>
           <div className="mt-2 text-center">
             <div className="text-[11px] font-bold text-slate-800 tracking-tight">
-              Right to Information
+              {role === "CITIZEN" ? t("empowerTagline") : "Right to Information"}
             </div>
             <div className="text-[9.5px] font-medium text-slate-500">
-              Empowered Citizens
+              {role === "CITIZEN" ? t("empoweredCitizens") : "Empowered Citizens"}
             </div>
           </div>
         </div>

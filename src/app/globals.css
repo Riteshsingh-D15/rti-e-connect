@@ -181,4 +181,23 @@
   .no-print {
     display: none !important;
   }
+
+  body.printing-form-a * {
+    visibility: hidden;
+  }
+
+  body.printing-form-a #printable-form-a,
+  body.printing-form-a #printable-form-a * {
+    visibility: visible;
+  }
+
+  body.printing-form-a #printable-form-a {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: auto;
+    overflow: visible;
+    background: #ffffff !important;
+    padding: 16px !important;
+  }
 }

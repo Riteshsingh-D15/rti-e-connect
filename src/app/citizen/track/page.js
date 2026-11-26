@@ -2,22 +2,26 @@
 
 import { Suspense, useState, useEffect, useRef, useCallback } from "react";
 import Image from "next/image";
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import {
   Search,
-  CheckCircle2,
-  Clock,
   Check,
   Loader2,
   ChevronDown,
   FileText,
   Building2,
-  Calendar,
-  AlertCircle,
+  Truck,
+  Scale,
+  Printer,
+  ArrowRight,
 } from "lucide-react";
 import { RoleShell } from "@/components/layout/role-shell";
+import { FormAPrintModal } from "@/components/forms/form-a-print-modal";
+import { useLanguage } from "@/components/providers/language-provider";
 
 function TrackContent() {
+  const { t } = useLanguage();
   const searchParams = useSearchParams();
   const initialRef = searchParams.get("ref") || "";
 
@@ -25,6 +29,7 @@ function TrackContent() {
   const [loading, setLoading] = useState(false);
   const [userApplications, setUserApplications] = useState([]);
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
+  const [formAOpen, setFormAOpen] = useState(false);
   const dropdownRef = useRef(null);
 
   const [appData, setAppData] = useState({
@@ -220,10 +225,10 @@ function TrackContent() {
       {/* Header */}
       <div>
         <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900">
-          Track Your RTI Application
+          {t("trackHeading")}
         </h1>
         <p className="mt-1 text-xs sm:text-sm font-medium text-slate-500">
-          Enter your application number to check status.
+          {t("trackSub")}
         </p>
       </div>
 
@@ -273,7 +278,7 @@ function TrackContent() {
               ) : (
                 <Search className="h-3.5 w-3.5" />
               )}
-              <span>Track</span>
+              <span>{t("trackBtn")}</span>
             </button>
           </div>
         </form>
@@ -487,6 +492,59 @@ function TrackContent() {
                 </div>
               </div>
             </div>
+
+            {/* India Post Speed Post Dispatch & Appeal Bridge */}
+            <div className="rounded-xl border border-blue-100 bg-blue-50/50 p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#1D63ED] text-white">
+                    <Truck className="h-3.5 w-3.5" />
+                  </div>
+                  <div>
+                    <div className="text-xs font-bold text-slate-900">
+                      {t("speedPostDispatch")}
+                    </div>
+                    <div className="text-[10.5px] text-slate-500 font-mono">
+                      Consignment #ED
+                      {appData.ref.replace(/\D/g, "").padEnd(9, "4").slice(0, 9)}IN
+                    </div>
+                  </div>
+                </div>
+                <span
+                  className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold border ${
+                    appData.currentStage >= 3
+                      ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                      : "bg-slate-100 text-slate-600 border-slate-200"
+                  }`}
+                >
+                  {appData.currentStage >= 4
+                    ? "Delivered to Citizen"
+                    : appData.currentStage === 3
+                    ? "In Transit via Speed Post"
+                    : "Awaiting Physical Dispatch"}
+                </span>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-blue-100">
+                <button
+                  type="button"
+                  onClick={() => setFormAOpen(true)}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 transition"
+                >
+                  <Printer className="h-3.5 w-3.5 text-[#1D63ED]" />
+                  <span>{t("downloadFormA")}</span>
+                </button>
+
+                <Link
+                  href={`/citizen/appeals?ref=${encodeURIComponent(appData.ref)}`}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#0C3273] px-3.5 py-1.5 text-[11px] font-semibold text-white shadow-xs hover:bg-[#143B78] transition"
+                >
+                  <Scale className="h-3.5 w-3.5 text-amber-300" />
+                  <span>{t("fileFirstAppeal")}</span>
+                  <ArrowRight className="h-3 w-3" />
+                </Link>
+              </div>
+            </div>
           </div>
 
           {/* Right 3D Clipboard & Clock Illustration */}
@@ -503,6 +561,14 @@ function TrackContent() {
           </div>
         </div>
       </div>
+
+      <FormAPrintModal
+        open={formAOpen}
+        onClose={() => setFormAOpen(false)}
+        department={appData.department}
+        subject={appData.subject}
+        referenceNumber={appData.ref}
+      />
     </div>
   );
 }

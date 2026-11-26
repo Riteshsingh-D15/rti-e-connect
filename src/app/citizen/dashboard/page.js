@@ -8,6 +8,7 @@ import {
   FolderClosed,
   Bot,
   Search,
+  Landmark,
 } from "lucide-react";
 import { RoleShell } from "@/components/layout/role-shell";
 import { getAuthSession } from "@/lib/auth";
@@ -268,6 +269,18 @@ export default async function CitizenDashboardPage() {
                     <span>Track Application</span>
                   </div>
                   <ArrowRight className="h-4 w-4 text-[#0D9488]/80" />
+                </Link>
+
+                {/* Explore Indian Constitution & RTI Right */}
+                <Link
+                  href="/constitution"
+                  className="flex items-center justify-between rounded-xl bg-amber-50 border border-amber-200/80 px-4 py-3 text-xs font-semibold text-amber-800 transition hover:bg-amber-100/80"
+                >
+                  <div className="flex items-center gap-2.5">
+                    <Landmark className="h-4 w-4 text-amber-600" />
+                    <span>Constitution &amp; RTI Right</span>
+                  </div>
+                  <ArrowRight className="h-4 w-4 text-amber-600/80" />
                 </Link>
               </div>
             </div>

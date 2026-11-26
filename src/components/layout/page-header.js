@@ -4,12 +4,14 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
+import { useLanguage } from "@/components/providers/language-provider";
 import {
   Bell,
   Check,
   CheckCheck,
   ChevronDown,
   CircleAlert,
+  Globe,
   Menu,
   Search,
 } from "lucide-react";
@@ -34,6 +36,7 @@ export function PageHeader({
 }) {
   const router = useRouter();
   const { data: session } = useSession();
+  const { lang, toggleLang, t } = useLanguage();
   const [open, setOpen] = useState(false);
   const [notifications, setNotifications] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -158,14 +161,27 @@ export function PageHeader({
             type="text"
             value={quickRef}
             onChange={(e) => setQuickRef(e.target.value)}
-            placeholder="Search anything..."
+            placeholder={t("searchPlaceholder")}
             className="w-full rounded-full border border-slate-200/80 bg-white/90 py-1.5 pr-4 pl-9 text-xs text-slate-700 shadow-xs transition placeholder:text-slate-400 focus:border-[#2563EB] focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-100"
           />
         </div>
       </form>
 
-      {/* Right Controls: Notifications & User Avatar */}
-      <div className="flex shrink-0 items-center gap-3">
+      {/* Right Controls: Language Toggle, Notifications & User Avatar */}
+      <div className="flex shrink-0 items-center gap-2 sm:gap-3">
+        {userRole === "CITIZEN" && (
+          <button
+            type="button"
+            onClick={toggleLang}
+            title="Switch Language (English / हिंदी)"
+            aria-label="Switch Language"
+            className="inline-flex items-center gap-1 rounded-full border border-blue-200/80 bg-white/90 px-2.5 py-1 text-[11px] font-bold text-[#0C3273] shadow-2xs transition hover:bg-blue-50"
+          >
+            <Globe className="h-3.5 w-3.5 text-[#1D63ED]" />
+            <span>{lang === "en" ? "हिंदी" : "EN"}</span>
+          </button>
+        )}
+
         {/* Notification Bell */}
         <div className="relative">
           <button

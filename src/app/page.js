@@ -101,6 +101,12 @@ export default async function HomePage() {
             >
               About
             </Link>
+            <Link
+              href="/constitution"
+              className="px-3.5 py-1.5 rounded-full text-[#0C3273] hover:bg-blue-50 text-[13px] font-semibold transition-all"
+            >
+              Constitution Rights
+            </Link>
 
             {/* Right inside capsule: Theme Toggle + Divider + Login */}
             <div className="flex items-center gap-1.5 pl-2 ml-1 border-l border-slate-300/60">
@@ -140,8 +146,14 @@ export default async function HomePage() {
             </div>
           </nav>
 
-          {/* Mobile Right: Login link */}
+          {/* Mobile Right: Constitution & Login link */}
           <div className="flex lg:hidden items-center gap-2">
+            <Link
+              href="/constitution"
+              className="inline-flex items-center px-3 py-1.5 rounded-full bg-white/85 border border-blue-200 text-[#0C3273] text-xs font-semibold"
+            >
+              Rights
+            </Link>
             <Link
               href="/login"
               className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-[#0C3273] text-white text-xs font-semibold"
@@ -471,20 +483,48 @@ export default async function HomePage() {
       {/* 6. STATUTORY SAFEGUARDS (RTI ACT, 2005)                      */}
       {/* ============================================================ */}
       <section id="rti-act" className="max-w-[1240px] mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-16 w-full">
-        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-8">
-          <div>
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 mb-8">
+          <div className="space-y-2">
             <p className="text-xs font-bold uppercase tracking-wider text-[#1D4ED8]">
               Statutory Alignment
             </p>
-            <h2 className="text-2xl sm:text-3xl font-bold text-[#0A2540] mt-1">
+            <h2 className="text-2xl sm:text-3xl font-bold text-[#0A2540]">
               Statutory Safeguards &amp; Time-Bound Delivery
             </h2>
+            <Link
+              href="/citizen/submit"
+              className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#0C3273] hover:underline pt-1"
+            >
+              Start Section 6(1) Filing <ArrowRight className="w-4 h-4" />
+            </Link>
           </div>
+
+          {/* Clickable 3D Book Redirect to Constitution Rights Page */}
           <Link
-            href="/citizen/submit"
-            className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#0C3273] hover:underline"
+            href="/constitution"
+            className="group flex items-center gap-4 rounded-2xl border border-blue-200/90 bg-white/90 px-4 py-3 shadow-sm hover:shadow-md hover:border-[#1D63ED] transition-all"
           >
-            Start Section 6(1) Filing <ArrowRight className="w-4 h-4" />
+            <div className="relative h-20 w-24 shrink-0 transition-transform duration-300 group-hover:scale-110">
+              <Image
+                src="/images/dashboard/kb-book.png"
+                alt="Constitution and RTI Act Book"
+                fill
+                sizes="96px"
+                className="object-contain filter drop-shadow-md"
+              />
+            </div>
+            <div className="pr-2">
+              <span className="inline-block rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">
+                Art. 19(1)(a) &bull; Fundamental Right
+              </span>
+              <div className="mt-1 text-sm font-extrabold text-[#0A2540] group-hover:text-[#1D63ED] transition-colors">
+                Read Constitution &amp; Major Rights
+              </div>
+              <div className="text-[11px] text-slate-500 flex items-center gap-1 mt-0.5">
+                <span>Click book to explore all rights</span>
+                <ArrowRight className="h-3 w-3 transition-transform group-hover:translate-x-1" />
+              </div>
+            </div>
           </Link>
         </div>
 
