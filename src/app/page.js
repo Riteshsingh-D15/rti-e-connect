@@ -345,28 +345,28 @@ export default async function HomePage() {
             </div>
 
             <div className="grid grid-cols-3 gap-2 text-center pb-2 items-center">
-              <div>
-                <p className="text-[28px] sm:text-[32px] font-extrabold text-[#0C3273] tracking-tight leading-none">
-                  1M+
+              <div className="px-1">
+                <p className="text-[20px] sm:text-[25px] font-extrabold text-[#0C3273] tracking-tight leading-none">
+                  48 Hours
                 </p>
-                <p className="text-[11px] text-[#64748B] font-medium mt-1.5">
-                  Citizens Helped
-                </p>
-              </div>
-              <div className="border-l border-[#CBDDF2]">
-                <p className="text-[28px] sm:text-[32px] font-extrabold text-[#0C3273] tracking-tight leading-none">
-                  500K+
-                </p>
-                <p className="text-[11px] text-[#64748B] font-medium mt-1.5">
-                  RTI Filed
+                <p className="text-[10.5px] sm:text-[11px] text-[#64748B] font-medium mt-1.5">
+                  RTI Response
                 </p>
               </div>
-              <div className="border-l border-[#CBDDF2]">
-                <p className="text-[28px] sm:text-[32px] font-extrabold text-[#0C3273] tracking-tight leading-none">
-                  99%
+              <div className="border-l border-[#CBDDF2] px-1">
+                <p className="text-[20px] sm:text-[25px] font-extrabold text-[#0C3273] tracking-tight leading-none">
+                  100%
                 </p>
-                <p className="text-[11px] text-[#64748B] font-medium mt-1.5">
-                  Transparency
+                <p className="text-[10.5px] sm:text-[11px] text-[#64748B] font-medium mt-1.5">
+                  Response Rate
+                </p>
+              </div>
+              <div className="border-l border-[#CBDDF2] px-1">
+                <p className="text-[20px] sm:text-[25px] font-extrabold text-[#0C3273] tracking-tight leading-none">
+                  30 Days
+                </p>
+                <p className="text-[10.5px] sm:text-[11px] text-[#64748B] font-medium mt-1.5">
+                  Max RTI Limit
                 </p>
               </div>
             </div>
