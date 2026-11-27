@@ -22,6 +22,28 @@ function normalizeUserShortNotes(shortDetails = "", subject = "") {
   return raw || "the referenced public works, sanction orders, and departmental action";
 }
 
+function buildSuggestedSubject({
+  deptCode,
+  department,
+  cleanTopic,
+  rawSubject,
+  locationText,
+  periodText,
+}) {
+  const baseTopic = String(rawSubject || cleanTopic || department || "official records")
+    .replace(/\s+/g, " ")
+    .trim();
+  const compactTopic =
+    baseTopic.length > 85 ? `${baseTopic.slice(0, 82).replace(/\s+\S*$/, "")}...` : baseTopic;
+
+  const deptTag = deptCode && deptCode !== "GEN" ? `${deptCode} ` : "";
+  const locSuffix = locationText ? ` (${locationText})` : "";
+  const shortPeriod = periodText.startsWith("THE PRECEDING") ? "" : ` [${periodText}]`;
+
+  const generated = `RTI under Sec 6(1): ${deptTag}records & action report regarding ${compactTopic}${locSuffix}${shortPeriod}`;
+  return generated.length > 180 ? `${generated.slice(0, 177).trim()}...` : generated;
+}
+
 function buildDomainSpecificPoints({
   deptCode,
   topic,
@@ -214,12 +236,17 @@ Return ONLY valid JSON:
       periodText,
     });
 
-    const suggestedSubject =
-      subject.length >= 5
-        ? subject
-        : `Information under RTI Act 2005 regarding ${cleanTopic.slice(0, 90)}`;
+    const suggestedSubject = buildSuggestedSubject({
+      deptCode: deptRule?.code || "GEN",
+      department: routing.department,
+      cleanTopic,
+      rawSubject: subject,
+      locationText,
+      periodText,
+    });
 
     const improvements = [
+      "Auto-generated a crisp, statutory RTI Subject line from your brief query",
       "Converted brief notes into Section 2(f)-compliant numbered record requests",
       `Targeted specifically to ${authority}${locationText ? ` (${locationText})` : ""}`,
       `Included defined inspection & financial timeframe (${periodText}) to prevent rejection`,

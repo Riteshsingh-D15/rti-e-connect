@@ -248,7 +248,7 @@ export function validateFilingSection(sectionId, fields) {
 
   if (sectionId === 4) {
     if (String(fields.subject || "").trim().length < 3) {
-      return "Please enter a concise Subject title for your RTI request.";
+      return "Please enter a Subject or click 'Optimize with AI' to auto-generate both Subject and Information Required.";
     }
     if (
       String(fields.questions || "").trim().length < 10 &&

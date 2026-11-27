@@ -197,9 +197,9 @@ export default function FileRTIPage() {
   const handleOptimizeWithAI = useCallback(async () => {
     if (shortDetails.trim().length < 5 && subject.trim().length < 3) {
       setFormError(
-        "Write a Subject or short details in the box above first, then click Optimize with AI."
+        "Write brief short details (or a topic) in the box below first, then click Optimize with AI."
       );
-      return false;
+      return null;
     }
 
     setFormError("");
@@ -219,37 +219,48 @@ export default function FileRTIPage() {
       });
       const data = await res.json().catch(() => ({}));
       if (res.ok && data?.optimizedInformation) {
-        setQuestions(data.optimizedInformation);
-        if (!subject.trim() && data.suggestedSubject) {
-          setSubject(data.suggestedSubject);
+        const nextQuestions = data.optimizedInformation;
+        const nextSubject = data.suggestedSubject || subject.trim();
+        setQuestions(nextQuestions);
+        if (nextSubject) {
+          setSubject(nextSubject);
         }
         setAiImprovements(
           Array.isArray(data.improvements) ? data.improvements : []
         );
         setAiProviderLabel(data.provider || "AI RTI Query Optimizer");
-      } else {
-        const topic = shortDetails.trim() || subject.trim() || effectiveDepartment;
-        setQuestions(
-          `1. Provide certified copies of work orders, official sanctions, and inspection reports held by ${effectivePublicAuthority} regarding "${topic}" (${district}, ${stateName}).\n2. Provide total sanctioned budget, funds released, and expenditure statement for FY 2025-26.\n3. Provide date-wise action-taken report and designation of the accountable supervising officer.`
-        );
-        setAiImprovements([
-          "Structured brief input into formal numbered Section 6(1) record requests",
-          `Anchored request to ${effectivePublicAuthority}`,
-        ]);
-        setAiProviderLabel("Section 6(1) Structured Formatter");
+        setScanResult(null);
+        return { subject: nextSubject, questions: nextQuestions };
       }
+
+      const topic = shortDetails.trim() || subject.trim() || effectiveDepartment;
+      const nextSubject =
+        subject.trim() ||
+        `RTI under Sec 6(1): Records & action report regarding ${topic.slice(0, 90)}`;
+      const nextQuestions = `1. Provide certified copies of work orders, official sanctions, and inspection reports held by ${effectivePublicAuthority} regarding "${topic}" (${district}, ${stateName}).\n2. Provide total sanctioned budget, funds released, and expenditure statement for FY 2025-26.\n3. Provide date-wise action-taken report and designation of the accountable supervising officer.`;
+      setSubject(nextSubject);
+      setQuestions(nextQuestions);
+      setAiImprovements([
+        "Auto-generated a crisp RTI Subject line from your short input",
+        "Structured brief input into formal numbered Section 6(1) record requests",
+        `Anchored request to ${effectivePublicAuthority}`,
+      ]);
+      setAiProviderLabel("Section 6(1) Structured Formatter");
       setScanResult(null);
-      return true;
+      return { subject: nextSubject, questions: nextQuestions };
     } catch {
       const topic = shortDetails.trim() || subject.trim() || effectiveDepartment;
-      setQuestions(
-        `1. Provide certified copies of official records held by ${effectivePublicAuthority} regarding "${topic}".\n2. Provide expenditure statement and action-taken report for FY 2025-26.`
-      );
+      const nextSubject =
+        subject.trim() ||
+        `RTI under Sec 6(1): Records regarding ${topic.slice(0, 90)}`;
+      const nextQuestions = `1. Provide certified copies of official records held by ${effectivePublicAuthority} regarding "${topic}".\n2. Provide expenditure statement and action-taken report for FY 2025-26.`;
+      setSubject(nextSubject);
+      setQuestions(nextQuestions);
       setAiImprovements([
-        "Expanded brief details into formal numbered Section 6(1) queries",
+        "Auto-generated RTI Subject & formal numbered Section 6(1) queries",
       ]);
       setAiProviderLabel("Offline Structured Formatter");
-      return true;
+      return { subject: nextSubject, questions: nextQuestions };
     } finally {
       setGenerating(false);
     }
@@ -331,14 +342,22 @@ export default function FileRTIPage() {
 
   const handleNextStep = useCallback(async () => {
     setFormError("");
+    let activeValidationPayload = validationPayload;
     if (
       step === 4 &&
-      !questions.trim() &&
+      (!questions.trim() || !subject.trim()) &&
       (shortDetails.trim().length >= 5 || subject.trim().length >= 3)
     ) {
-      await handleOptimizeWithAI();
+      const optimized = await handleOptimizeWithAI();
+      if (optimized) {
+        activeValidationPayload = {
+          ...validationPayload,
+          subject: optimized.subject,
+          questions: optimized.questions,
+        };
+      }
     }
-    const err = validateFilingSection(step, validationPayload);
+    const err = validateFilingSection(step, activeValidationPayload);
     if (err) {
       setFormError(err);
       return;
@@ -910,42 +929,11 @@ export default function FileRTIPage() {
                     <span className="text-[11px] font-semibold text-slate-400">4 of 5</span>
                   </div>
 
-                  <div>
-                    <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
-                      <label htmlFor="rti-subject" className="text-xs font-bold text-slate-800">
-                        Subject <span className="text-rose-500">*</span>{" "}
-                        <span className="font-normal text-slate-400">(Short title of your RTI request)</span>
-                      </label>
-                      <div className="flex items-center gap-2">
-                        <VoiceMicButton
-                          lang={lang}
-                          onTranscript={(spoken) =>
-                            setSubject((prev) => `${prev ? prev + " " : ""}${spoken}`.slice(0, 200))
-                          }
-                        />
-                        <span className="text-[11px] text-slate-400">{subject.length}/200</span>
-                      </div>
-                    </div>
-                    <input
-                      id="rti-subject"
-                      type="text"
-                      maxLength={200}
-                      required
-                      value={subject}
-                      onChange={(e) => {
-                        setSubject(e.target.value);
-                        setFormError("");
-                      }}
-                      placeholder="Short title of your RTI request (e.g. Road resurfacing bills for Sector 9)"
-                      className="w-full rounded-xl border border-slate-200/90 bg-slate-50/60 px-3.5 py-2.5 text-xs text-slate-900 placeholder:text-slate-400 focus:border-blue-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-100"
-                    />
-                  </div>
-
-                  {/* Step A: First write details in short */}
+                  {/* Step A: First write details in short -> AI generates Subject + Information Required */}
                   <div className="rounded-xl border border-indigo-200/80 bg-indigo-50/35 p-3.5 space-y-2.5">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <label htmlFor="rti-short-details" className="text-xs font-bold text-[#102A43]">
-                        Information Required — Step 1: Write Details in Short
+                        Step 1: Write Details in Short (Plain Words)
                       </label>
                       <VoiceMicButton
                         lang={lang}
@@ -976,17 +964,17 @@ export default function FileRTIPage() {
                         {generating ? (
                           <>
                             <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                            <span>Optimizing with AI...</span>
+                            <span>Generating Subject &amp; Optimizing Query...</span>
                           </>
                         ) : (
                           <>
                             <Sparkles className="h-3.5 w-3.5 text-purple-200" />
-                            <span>Optimize with AI (Convert to Formal Sec 6(1) Query)</span>
+                            <span>Optimize with AI (Auto-Generate Subject &amp; Query)</span>
                           </>
                         )}
                       </button>
                       <span className="text-[11px] text-slate-500">
-                        Short text &rarr; AI-structured RTI points
+                        Short text &rarr; AI Subject + Sec 6(1) Points
                       </span>
                     </div>
                   </div>
@@ -1017,7 +1005,47 @@ export default function FileRTIPage() {
                     </p>
                   </div>
 
-                  {/* Step B: Final AI-Optimized Information Required */}
+                  {/* Step B1: AI Auto-Generated Subject */}
+                  <div>
+                    <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+                      <div className="flex items-center gap-2">
+                        <label htmlFor="rti-subject" className="text-xs font-bold text-slate-800">
+                          Subject <span className="text-rose-500">*</span>{" "}
+                          <span className="font-normal text-slate-400">(Auto-generated by AI or editable)</span>
+                        </label>
+                        {aiProviderLabel && subject.trim() && (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-indigo-50 border border-indigo-200 px-2 py-0.5 text-[10px] font-semibold text-indigo-700">
+                            <Sparkles className="h-2.5 w-2.5" />
+                            AI Generated
+                          </span>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <VoiceMicButton
+                          lang={lang}
+                          onTranscript={(spoken) =>
+                            setSubject((prev) => `${prev ? prev + " " : ""}${spoken}`.slice(0, 200))
+                          }
+                        />
+                        <span className="text-[11px] text-slate-400">{subject.length}/200</span>
+                      </div>
+                    </div>
+                    <input
+                      id="rti-subject"
+                      type="text"
+                      maxLength={200}
+                      required
+                      value={subject}
+                      onChange={(e) => {
+                        setSubject(e.target.value);
+                        setFormError("");
+                      }}
+                      placeholder="Auto-generated when you click 'Optimize with AI', or enter a short title..."
+                      className="w-full rounded-xl border border-slate-200/90 bg-slate-50/60 px-3.5 py-2.5 text-xs text-slate-900 placeholder:text-slate-400 focus:border-blue-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-100"
+                    />
+                  </div>
+
+                  {/* Step B2: Final AI-Optimized Information Required */}
                   <div className="space-y-2">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <label htmlFor="rti-questions" className="text-xs font-bold text-slate-800">
