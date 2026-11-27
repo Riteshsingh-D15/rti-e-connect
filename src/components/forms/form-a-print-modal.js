@@ -7,10 +7,18 @@ export function FormAPrintModal({
   open,
   onClose,
   department = "Public Works Department",
+  publicAuthority = "",
   subject = "Information Request under Section 6(1)",
   questions = "",
   referenceNumber = "DRAFT-SECTION-6(1)",
   applicantName = "Citizen Applicant",
+  fatherName = "",
+  address = "",
+  state = "",
+  district = "",
+  pinCode = "",
+  mobileNumber = "",
+  email = "",
   dateStr,
 }) {
   useEffect(() => {
@@ -22,6 +30,16 @@ export function FormAPrintModal({
   }, [open]);
 
   if (!open) return null;
+
+  const targetAuthority = publicAuthority || department;
+  const fullAddress = [
+    address,
+    district,
+    state,
+    pinCode ? `PIN - ${pinCode}` : "",
+  ]
+    .filter(Boolean)
+    .join(", ");
 
   const displayDate =
     dateStr ||
@@ -46,23 +64,38 @@ export function FormAPrintModal({
       "",
       "To,",
       "The Central / State Public Information Officer (PIO),",
+      `${targetAuthority}`,
       `${department}`,
       "",
-      `1. Name of the Applicant: ${applicantName}`,
-      `2. Subject: ${subject}`,
+      `1. Applicant's Name: ${applicantName}`,
+      fatherName ? `2. Father's Name: ${fatherName}` : null,
+      fullAddress ? `3. Address: ${fullAddress}` : null,
+      mobileNumber || email
+        ? `4. Contact: ${[
+            mobileNumber ? `Mobile: ${mobileNumber}` : "",
+            email ? `Email: ${email}` : "",
+          ]
+            .filter(Boolean)
+            .join(" | ")}`
+        : null,
+      `5. Public Authority: ${targetAuthority}`,
+      `6. Subject: ${subject}`,
       "",
-      "3. Particulars of Information Requested:",
+      "7. Particulars of Information Requested:",
       questions || "1. Certified copies of relevant official records and work orders.",
       "",
-      "4. Period to which information relates: As specified above.",
-      "5. Mode of delivery requested: Certified copy / Electronic copy via Portal.",
+      "8. Period to which information relates: As specified above.",
+      "9. Mode of delivery requested: Certified copy / Electronic copy via Portal.",
       "",
       "Declaration:",
       "I hereby state that the information sought does not fall within the restrictions",
       "contained in Section 8 and 9 of the RTI Act, 2005 and I am a citizen of India.",
       "",
+      `Date: ${displayDate}`,
       `Signature of Applicant: ${applicantName}`,
-    ].join("\n");
+    ]
+      .filter((line) => line !== null)
+      .join("\n");
 
     const blob = new Blob([content], { type: "text/plain;charset=utf-8" });
     const url = URL.createObjectURL(blob);
@@ -154,21 +187,49 @@ export function FormAPrintModal({
             <div className="text-sm leading-relaxed space-y-1">
               <p className="font-semibold">To,</p>
               <p>The Central / State Public Information Officer (PIO),</p>
-              <p className="font-bold text-slate-900">{department}</p>
+              <p className="font-bold text-slate-900">{targetAuthority}</p>
+              {publicAuthority && publicAuthority !== department && (
+                <p className="text-xs text-slate-600">{department}</p>
+              )}
             </div>
 
             <div className="space-y-3 text-sm leading-relaxed">
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-1 border-b border-slate-200 pb-2">
-                <span className="font-semibold text-slate-700">1. Name of Applicant:</span>
+                <span className="font-semibold text-slate-700">1. Applicant&apos;s Name:</span>
                 <span className="sm:col-span-2 font-medium">{applicantName}</span>
               </div>
+              {fatherName && (
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-1 border-b border-slate-200 pb-2">
+                  <span className="font-semibold text-slate-700">2. Father&apos;s Name:</span>
+                  <span className="sm:col-span-2 font-medium">{fatherName}</span>
+                </div>
+              )}
+              {fullAddress && (
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-1 border-b border-slate-200 pb-2">
+                  <span className="font-semibold text-slate-700">3. Complete Address:</span>
+                  <span className="sm:col-span-2 font-medium">{fullAddress}</span>
+                </div>
+              )}
+              {(mobileNumber || email) && (
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-1 border-b border-slate-200 pb-2">
+                  <span className="font-semibold text-slate-700">4. Contact Details:</span>
+                  <span className="sm:col-span-2 text-xs text-slate-700">
+                    {[
+                      mobileNumber ? `Mobile: ${mobileNumber}` : "",
+                      email ? `Email: ${email}` : "",
+                    ]
+                      .filter(Boolean)
+                      .join(" • ")}
+                  </span>
+                </div>
+              )}
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-1 border-b border-slate-200 pb-2">
-                <span className="font-semibold text-slate-700">2. Subject Matter:</span>
+                <span className="font-semibold text-slate-700">5. Subject Matter:</span>
                 <span className="sm:col-span-2 font-medium">{subject}</span>
               </div>
               <div className="space-y-1.5 border-b border-slate-200 pb-3">
                 <span className="font-semibold text-slate-700 block">
-                  3. Particulars of Information Requested (under Sec 6(1)):
+                  6. Particulars of Information Required (under Sec 6(1)):
                 </span>
                 <div className="whitespace-pre-line rounded-md bg-slate-50/70 p-3 text-[13px] font-sans text-slate-800 border border-slate-200">
                   {questions ||
@@ -176,7 +237,7 @@ export function FormAPrintModal({
                 </div>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-1 border-b border-slate-200 pb-2">
-                <span className="font-semibold text-slate-700">4. Constitutional Basis:</span>
+                <span className="font-semibold text-slate-700">7. Constitutional Basis:</span>
                 <span className="sm:col-span-2 text-xs text-slate-600">
                   Article 19(1)(a) of the Constitution of India &amp; Section 3, RTI Act 2005
                 </span>

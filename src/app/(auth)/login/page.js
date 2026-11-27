@@ -65,16 +65,46 @@ function resolveHomeRoute(role) {
   return "/citizen/dashboard";
 }
 
+function canAccessCallbackForRole(callbackUrl, role) {
+  if (!callbackUrl || !callbackUrl.startsWith("/")) return false;
+  if (callbackUrl.startsWith("/citizen")) return role === "CITIZEN";
+  if (callbackUrl.startsWith("/officer")) return role === "GOVERNMENT OFFICER";
+  if (callbackUrl.startsWith("/admin")) return role === "ADMINISTRATOR";
+  return true;
+}
+
 function LoginFormContent() {
-  const router = useRouter();
   const searchParams = useSearchParams();
   const callbackUrl = searchParams.get("callbackUrl");
   const registeredSuccess = searchParams.get("registered") === "1";
+  const requestedRole = searchParams.get("role");
+  const switchRoleRequested = searchParams.get("switchRole") === "1";
 
-  const [selectedRole, setSelectedRole] = useState("CITIZEN");
+  const initialPreset =
+    ROLE_PRESETS.find((preset) => preset.key === requestedRole) || ROLE_PRESETS[0];
+
+  return (
+    <LoginFormBody
+      key={`${initialPreset.key}-${switchRoleRequested ? "switch" : "auth"}`}
+      initialPreset={initialPreset}
+      callbackUrl={callbackUrl}
+      registeredSuccess={registeredSuccess}
+      switchRoleRequested={switchRoleRequested}
+    />
+  );
+}
+
+function LoginFormBody({
+  initialPreset,
+  callbackUrl,
+  registeredSuccess,
+  switchRoleRequested,
+}) {
+  const router = useRouter();
+  const [selectedRole, setSelectedRole] = useState(initialPreset.key);
   const [form, setForm] = useState({
-    email: "citizen@example.com",
-    password: "password123",
+    email: initialPreset.email,
+    password: initialPreset.password,
   });
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
@@ -109,10 +139,15 @@ function LoginFormContent() {
       }
 
       const session = await getSession();
-      const targetRoute =
-        callbackUrl && callbackUrl.startsWith("/")
-          ? callbackUrl
-          : resolveHomeRoute(session?.user?.role);
+      const signedInRole = session?.user?.role;
+      const targetRoute = canAccessCallbackForRole(callbackUrl, signedInRole)
+        ? callbackUrl
+        : resolveHomeRoute(signedInRole);
+
+      if (switchRoleRequested && typeof window !== "undefined") {
+        window.location.assign(targetRoute);
+        return;
+      }
 
       router.push(targetRoute);
       router.refresh();
@@ -221,8 +256,18 @@ function LoginFormContent() {
               )}
 
               {callbackUrl && (
-                <Alert type="info" title="Authentication Required">
-                  Please sign in to access <span className="font-mono text-xs">{callbackUrl}</span>.
+                <Alert
+                  type="info"
+                  title={
+                    switchRoleRequested
+                      ? `${initialPreset.label} Sign-In Required`
+                      : "Authentication Required"
+                  }
+                >
+                  {switchRoleRequested
+                    ? `Sign in with a ${initialPreset.label} account to switch workspaces and access `
+                    : "Please sign in to access "}
+                  <span className="font-mono text-xs">{callbackUrl}</span>.
                 </Alert>
               )}
 

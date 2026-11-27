@@ -128,12 +128,18 @@ export async function POST(request) {
 
     const enrichedBody = {
       ...body,
-      fullName: body.fullName || userRecord.name || "Citizen Applicant",
-      email: body.email || userRecord.email || "",
-      mobileNumber: body.mobileNumber || "9876543210",
-      address: body.address || "India",
-      state: body.state || "Delhi",
-      district: body.district || "New Delhi",
+      fullName: (body.fullName || "").trim() || userRecord.name || "Citizen Applicant",
+      fatherName: (body.fatherName || "").trim(),
+      email: (body.email || "").trim() || userRecord.email || "",
+      mobileNumber: (body.mobileNumber || "").trim() || "9876543210",
+      address: (body.address || "").trim() || "India",
+      state: (body.state || "").trim() || "Delhi",
+      district: (body.district || "").trim() || "New Delhi",
+      pinCode: (body.pinCode || "").trim(),
+      publicAuthority: (body.publicAuthority || "").trim(),
+      shortDetails: (body.shortDetails || "").trim(),
+      applicationDate:
+        (body.applicationDate || "").trim() || new Date().toISOString().slice(0, 10),
       preferredLanguage: body.preferredLanguage || "English",
     };
 

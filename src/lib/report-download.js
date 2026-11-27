@@ -251,9 +251,31 @@ export function downloadVerifiedReport(app) {
     <div class="section">
       <h2>2. Citizen Applicant &amp; Section 6(1) Request Particulars</h2>
       <div class="meta-grid">
-        <div><span>Citizen Applicant</span><strong>${escapeHtml(
+        <div><span>Applicant&apos;s Name</span><strong>${escapeHtml(
           app.citizenName
-        )} (${escapeHtml(app.citizenEmail || "")})</strong></div>
+        )}${
+    app.citizenFatherName
+      ? ` (Father&apos;s Name: ${escapeHtml(app.citizenFatherName)})`
+      : ""
+  }</strong></div>
+        <div><span>Mobile &amp; Email</span><strong>${escapeHtml(
+          app.citizenMobile || "—"
+        )}${app.citizenEmail ? ` &bull; ${escapeHtml(app.citizenEmail)}` : ""}</strong></div>
+        <div><span>Postal Address, District, State &amp; PIN</span><strong>${escapeHtml(
+          [
+            app.citizenAddress,
+            app.citizenDistrict,
+            app.citizenState,
+            app.citizenPinCode ? `PIN ${app.citizenPinCode}` : "",
+          ]
+            .filter(Boolean)
+            .join(", ") || "India"
+        )}</strong></div>
+        <div><span>Public Authority &amp; Date</span><strong>${escapeHtml(
+          app.publicAuthority || app.department
+        )} &bull; ${escapeHtml(
+          app.applicationDate || formatReportDate(app.filingDate || app.createdAt)
+        )}</strong></div>
         <div><span>Category &amp; Fee Status</span><strong>${escapeHtml(
           app.category || "RTI Request"
         )} &bull; ${app.isBplExempt ? "BPL Fee Exempt (₹0)" : `₹${app.feeAmount ?? 10} Verified`}</strong></div>

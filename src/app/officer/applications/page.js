@@ -543,8 +543,25 @@ function OfficerApplicationsContent() {
                     <div className="p-3 rounded-xl border border-slate-200">
                       <p className="text-slate-500">Applicant</p>
                       <p className="font-bold text-[#102A43] mt-0.5">{selected.citizenName}</p>
-                      <p className="text-slate-600">{selected.citizenEmail}</p>
+                      {selected.citizenFatherName && (
+                        <p className="text-slate-600">S/o / D/o: {selected.citizenFatherName}</p>
+                      )}
+                      {selected.citizenEmail && (
+                        <p className="text-slate-600">{selected.citizenEmail}</p>
+                      )}
                       <p className="text-slate-600">{selected.citizenMobile}</p>
+                      {(selected.citizenAddress || selected.citizenDistrict || selected.citizenState || selected.citizenPinCode) && (
+                        <p className="text-slate-500 mt-1">
+                          {[
+                            selected.citizenAddress,
+                            selected.citizenDistrict,
+                            selected.citizenState,
+                            selected.citizenPinCode ? `PIN ${selected.citizenPinCode}` : "",
+                          ]
+                            .filter(Boolean)
+                            .join(", ")}
+                        </p>
+                      )}
                     </div>
                     <div className="p-3 rounded-xl border border-slate-200">
                       <p className="text-slate-500">Jurisdiction &amp; Authority</p>

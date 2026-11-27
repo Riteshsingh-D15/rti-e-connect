@@ -613,6 +613,7 @@ export default async function HomePage() {
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
             {[
               {
+                requiredRole: "CITIZEN",
                 role: "Citizen Workspace",
                 badge: "Applicants",
                 desc: "Submit guided RTI requests, track live 30-day deadlines, respond to clarifications, download signed orders, and file appeals.",
@@ -621,6 +622,7 @@ export default async function HomePage() {
                 icon: Users,
               },
               {
+                requiredRole: "GOVERNMENT OFFICER",
                 role: "Officer Workspace",
                 badge: "PIO Officers",
                 desc: "Review assigned queues, inspect AI categorization & semantic precedents, draft RAG replies, and approve official responses.",
@@ -629,6 +631,7 @@ export default async function HomePage() {
                 icon: UserCheck,
               },
               {
+                requiredRole: "ADMINISTRATOR",
                 role: "Administrator Console",
                 badge: "Governance",
                 desc: "Provision officer accounts, configure statutory SLA days, manage departments, analyze compliance charts, and inspect audit logs.",
@@ -638,6 +641,12 @@ export default async function HomePage() {
               },
             ].map((ws) => {
               const Icon = ws.icon;
+              const targetHref =
+                userRole === ws.requiredRole
+                  ? ws.href
+                  : `/login?role=${encodeURIComponent(ws.requiredRole)}&callbackUrl=${encodeURIComponent(ws.href)}${
+                      userRole ? "&switchRole=1" : ""
+                    }`;
               return (
                 <div
                   key={ws.role}
@@ -657,7 +666,7 @@ export default async function HomePage() {
                   </div>
 
                   <Link
-                    href={ws.href}
+                    href={targetHref}
                     className="inline-flex items-center justify-between px-4 py-2.5 rounded-xl bg-[#F0F5FA] hover:bg-[#0C3273] text-[#0C3273] hover:text-white text-sm font-semibold shadow-2xs transition-colors"
                   >
                     <span>{ws.cta}</span>

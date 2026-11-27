@@ -25,15 +25,17 @@ export async function proxy(request) {
 
   if (!token) {
     const loginUrl = new URL("/login", request.url);
+    loginUrl.searchParams.set("role", matchedRule.allowed[0]);
     loginUrl.searchParams.set("callbackUrl", `${pathname}${search}`);
     return NextResponse.redirect(loginUrl);
   }
 
   if (!matchedRule.allowed.includes(token.role)) {
-    const unauthorizedUrl = new URL("/unauthorized", request.url);
-    unauthorizedUrl.searchParams.set("required", matchedRule.allowed[0]);
-    unauthorizedUrl.searchParams.set("from", pathname);
-    return NextResponse.redirect(unauthorizedUrl);
+    const loginUrl = new URL("/login", request.url);
+    loginUrl.searchParams.set("role", matchedRule.allowed[0]);
+    loginUrl.searchParams.set("callbackUrl", `${pathname}${search}`);
+    loginUrl.searchParams.set("switchRole", "1");
+    return NextResponse.redirect(loginUrl);
   }
 
   return NextResponse.next();

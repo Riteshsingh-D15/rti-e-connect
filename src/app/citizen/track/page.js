@@ -897,8 +897,19 @@ function TrackContent() {
         open={formAOpen}
         onClose={() => setFormAOpen(false)}
         department={appData.department}
+        publicAuthority={appData.rawApplication?.publicAuthority}
         subject={appData.subject}
+        questions={appData.rawApplication?.question}
         referenceNumber={appData.ref}
+        applicantName={appData.rawApplication?.citizenName || "Citizen Applicant"}
+        fatherName={appData.rawApplication?.citizenFatherName}
+        address={appData.rawApplication?.citizenAddress}
+        state={appData.rawApplication?.citizenState}
+        district={appData.rawApplication?.citizenDistrict}
+        pinCode={appData.rawApplication?.citizenPinCode}
+        mobileNumber={appData.rawApplication?.citizenMobile}
+        email={appData.rawApplication?.citizenEmail}
+        dateStr={appData.rawApplication?.applicationDate || appData.dates?.submitted}
       />
     </div>
   );

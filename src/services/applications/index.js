@@ -40,14 +40,14 @@ export async function submitRTIApplication(data, citizenUser) {
   // 1. Run deterministic keyword router + AI categorizer
   const routing = analyzeKeywordRouting({
     subject: data.subject,
-    question: data.question,
+    question: `${data.question || ""} ${data.shortDetails || ""}`.trim(),
     requestedDepartment: data.department,
     dynamicDepartments,
   });
 
   const aiResult = await categorizeRTI(
     data.subject,
-    data.question,
+    `${data.question || ""} ${data.shortDetails || ""}`.trim(),
     dynamicDepartments
   );
 
@@ -108,11 +108,15 @@ export async function submitRTIApplication(data, citizenUser) {
     referenceNumber,
     citizenId: citizenUser.id || "user-citizen-1",
     citizenName: citizenUser.name || data.fullName,
+    citizenFatherName: data.fatherName || "",
     citizenEmail: citizenUser.email || data.email,
     citizenMobile: data.mobileNumber || "9876543210",
     citizenAddress: data.address || "",
     citizenState: data.state || "",
     citizenDistrict: data.district || "",
+    citizenPinCode: data.pinCode || "",
+    applicationDate: data.applicationDate || filingDate.toISOString().slice(0, 10),
+    shortDetails: data.shortDetails || "",
     subject: data.subject,
     question: data.question,
     category: routing.category || aiResult.category,
