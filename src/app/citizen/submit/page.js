@@ -449,53 +449,60 @@ export default function FileRTIPage() {
         </div>
 
         {/* 5-Section Animated Blue Line & Green Tick Stepper */}
-        <div className="mx-auto flex max-w-4xl flex-wrap sm:flex-nowrap items-center justify-center gap-2 sm:gap-3 py-2">
-          {FILING_SECTIONS.map((sec, idx) => {
-            const isCompleted = step > sec.id;
-            const isCurrent = step === sec.id;
-            return (
-              <div key={sec.id} className="flex items-center gap-2 sm:gap-3">
-                <button
-                  type="button"
-                  onClick={() => jumpToSection(sec.id)}
-                  className="flex items-center gap-2 cursor-pointer"
+        <div className="rounded-2xl border border-white/90 bg-white/90 px-3 sm:px-5 py-3 shadow-xs backdrop-blur-sm">
+          <div className="flex flex-wrap lg:flex-nowrap items-center justify-between gap-2 sm:gap-3">
+            {FILING_SECTIONS.map((sec, idx) => {
+              const isCompleted = step > sec.id;
+              const isCurrent = step === sec.id;
+              return (
+                <div
+                  key={sec.id}
+                  className={`flex items-center gap-2 sm:gap-3 ${
+                    idx < FILING_SECTIONS.length - 1 ? "lg:flex-1" : ""
+                  }`}
                 >
-                  <div
-                    className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold transition-all duration-300 ${
-                      isCompleted
-                        ? "bg-emerald-600 text-white shadow-xs scale-100"
-                        : isCurrent
-                        ? "bg-[#1D63ED] text-white shadow-xs ring-2 ring-blue-200"
-                        : "border border-slate-300 text-slate-400 bg-white"
-                    }`}
+                  <button
+                    type="button"
+                    onClick={() => jumpToSection(sec.id)}
+                    className="flex items-center gap-2 shrink-0 cursor-pointer"
                   >
-                    {isCompleted ? <Check className="h-3.5 w-3.5 stroke-[2.5]" /> : sec.id}
-                  </div>
-                  <span
-                    className={`text-xs font-semibold whitespace-nowrap transition-colors duration-300 ${
-                      isCompleted
-                        ? "text-emerald-700"
-                        : isCurrent
-                        ? "text-slate-900"
-                        : "text-slate-500"
-                    }`}
-                  >
-                    {sec.title}
-                  </span>
-                </button>
-
-                {idx < FILING_SECTIONS.length - 1 && (
-                  <div className="relative h-0.5 w-6 sm:w-10 overflow-hidden rounded-full bg-slate-200">
                     <div
-                      className={`h-full bg-[#1D63ED] transition-all duration-500 ease-out ${
-                        isCompleted ? "w-full" : "w-0"
+                      className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold transition-all duration-300 ${
+                        isCompleted
+                          ? "bg-emerald-600 text-white shadow-xs"
+                          : isCurrent
+                          ? "bg-[#1D63ED] text-white shadow-xs ring-2 ring-blue-200"
+                          : "border border-slate-300 text-slate-400 bg-white"
                       }`}
-                    />
-                  </div>
-                )}
-              </div>
-            );
-          })}
+                    >
+                      {isCompleted ? <Check className="h-3.5 w-3.5 stroke-[2.5]" /> : sec.id}
+                    </div>
+                    <span
+                      className={`text-xs font-semibold whitespace-nowrap transition-colors duration-300 ${
+                        isCompleted
+                          ? "text-emerald-700"
+                          : isCurrent
+                          ? "text-slate-900"
+                          : "text-slate-600"
+                      }`}
+                    >
+                      {sec.title}
+                    </span>
+                  </button>
+
+                  {idx < FILING_SECTIONS.length - 1 && (
+                    <div className="relative h-0.5 w-6 sm:w-8 lg:w-full lg:min-w-4 overflow-hidden rounded-full bg-slate-200">
+                      <div
+                        className={`h-full bg-[#1D63ED] transition-all duration-500 ease-out ${
+                          isCompleted ? "w-full" : "w-0"
+                        }`}
+                      />
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
         </div>
 
         {/* Success Confirmation State */}
