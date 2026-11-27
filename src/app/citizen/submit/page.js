@@ -448,42 +448,54 @@ export default function FileRTIPage() {
           </p>
         </div>
 
-        {/* 5-Section Animated Line Stepper */}
+        {/* 5-Section Animated Blue Line & Green Tick Stepper */}
         <div className="mx-auto flex max-w-4xl flex-wrap sm:flex-nowrap items-center justify-center gap-2 sm:gap-3 py-2">
-          {FILING_SECTIONS.map((sec, idx) => (
-            <div key={sec.id} className="flex items-center gap-2 sm:gap-3">
-              <button
-                type="button"
-                onClick={() => jumpToSection(sec.id)}
-                className="flex items-center gap-2 cursor-pointer"
-              >
-                <div
-                  className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold transition-all duration-300 ${
-                    step >= sec.id
-                      ? "bg-[#1D63ED] text-white shadow-xs"
-                      : "border border-slate-300 text-slate-400 bg-white"
-                  }`}
+          {FILING_SECTIONS.map((sec, idx) => {
+            const isCompleted = step > sec.id;
+            const isCurrent = step === sec.id;
+            return (
+              <div key={sec.id} className="flex items-center gap-2 sm:gap-3">
+                <button
+                  type="button"
+                  onClick={() => jumpToSection(sec.id)}
+                  className="flex items-center gap-2 cursor-pointer"
                 >
-                  {sec.id}
-                </div>
-                <span
-                  className={`text-xs font-semibold whitespace-nowrap transition-colors duration-300 ${
-                    step >= sec.id ? "text-slate-900" : "text-slate-500"
-                  }`}
-                >
-                  {sec.title}
-                </span>
-              </button>
+                  <div
+                    className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold transition-all duration-300 ${
+                      isCompleted
+                        ? "bg-emerald-600 text-white shadow-xs scale-100"
+                        : isCurrent
+                        ? "bg-[#1D63ED] text-white shadow-xs ring-2 ring-blue-200"
+                        : "border border-slate-300 text-slate-400 bg-white"
+                    }`}
+                  >
+                    {isCompleted ? <Check className="h-3.5 w-3.5 stroke-[2.5]" /> : sec.id}
+                  </div>
+                  <span
+                    className={`text-xs font-semibold whitespace-nowrap transition-colors duration-300 ${
+                      isCompleted
+                        ? "text-emerald-700"
+                        : isCurrent
+                        ? "text-slate-900"
+                        : "text-slate-500"
+                    }`}
+                  >
+                    {sec.title}
+                  </span>
+                </button>
 
-              {idx < FILING_SECTIONS.length - 1 && (
-                <div
-                  className={`h-0.5 w-6 sm:w-10 transition-colors duration-300 ${
-                    step >= sec.id + 1 ? "bg-[#1D63ED]" : "bg-slate-200"
-                  }`}
-                />
-              )}
-            </div>
-          ))}
+                {idx < FILING_SECTIONS.length - 1 && (
+                  <div className="relative h-0.5 w-6 sm:w-10 overflow-hidden rounded-full bg-slate-200">
+                    <div
+                      className={`h-full bg-[#1D63ED] transition-all duration-500 ease-out ${
+                        isCompleted ? "w-full" : "w-0"
+                      }`}
+                    />
+                  </div>
+                )}
+              </div>
+            );
+          })}
         </div>
 
         {/* Success Confirmation State */}
