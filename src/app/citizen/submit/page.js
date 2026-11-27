@@ -1,209 +1,45 @@
 "use client";
 
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useSession } from "next-auth/react";
 import {
-  Sparkles,
-  ArrowRight,
   ArrowLeft,
+  ArrowRight,
+  Building2,
+  Calendar,
   Check,
-  Star,
+  CheckCircle2,
   Loader2,
+  MapPin,
+  Printer,
   ShieldAlert,
   ShieldCheck,
-  Printer,
-  Wand2,
-  UserCheck,
-  Calendar,
-  MapPin,
-  Building2,
+  Sparkles,
+  Star,
+  Trash2,
+  UploadCloud,
   User,
-  CheckCircle2,
+  UserCheck,
+  Wand2,
 } from "lucide-react";
 import { RoleShell } from "@/components/layout/role-shell";
 import { VoiceMicButton } from "@/components/ui/voice-mic-button";
 import { FormAPrintModal } from "@/components/forms/form-a-print-modal";
 import { useLanguage } from "@/components/providers/language-provider";
 import { publishApplicationSync } from "@/lib/realtime-sync";
+import { ROUTING_DEPARTMENTS, analyzeKeywordRouting } from "@/lib/routing-rules";
 import {
-  ROUTING_DEPARTMENTS,
-  analyzeKeywordRouting,
-} from "@/lib/routing-rules";
+  DOMAIN_SUGGESTIONS,
+  FILING_SECTIONS,
+  INDIAN_STATES,
+  getTodayIsoClient,
+  runClientFallbackScan,
+  validateFilingSection,
+} from "@/lib/rti-filing-helpers";
 
-const INDIAN_STATES = [
-  "Andhra Pradesh",
-  "Arunachal Pradesh",
-  "Assam",
-  "Bihar",
-  "Chhattisgarh",
-  "Delhi",
-  "Goa",
-  "Gujarat",
-  "Haryana",
-  "Himachal Pradesh",
-  "Jammu and Kashmir",
-  "Jharkhand",
-  "Karnataka",
-  "Kerala",
-  "Ladakh",
-  "Madhya Pradesh",
-  "Maharashtra",
-  "Manipur",
-  "Meghalaya",
-  "Mizoram",
-  "Nagaland",
-  "Odisha",
-  "Puducherry",
-  "Punjab",
-  "Rajasthan",
-  "Sikkim",
-  "Tamil Nadu",
-  "Telangana",
-  "Tripura",
-  "Uttar Pradesh",
-  "Uttarakhand",
-  "West Bengal",
-  "Andaman and Nicobar Islands",
-  "Chandigarh",
-  "Dadra and Nagar Haveli and Daman and Diu",
-  "Lakshadweep",
-];
-
-const SUGGESTIONS = {
-  "Public Works Department": [
-    {
-      subject: "Road construction & resurfacing status in Ward / Sector",
-      short: "road repair work not completed in our ward, want work order, contractor name and bill paid details for 2025",
-    },
-    {
-      subject: "Road repair contractor bills & quality audit report",
-      short: "road asphalt quality audit and payment released to contractor during FY 2025-26",
-    },
-    {
-      subject: "Flyover or bridge construction completion timeline",
-      short: "flyover and bridge sanctioned estimate and expected completion date in our district",
-    },
-  ],
-  "Education Department": [
-    {
-      subject: "Annual budget allocation vs expenditure for govt schools",
-      short: "government school budget sanctioned and spent on classrooms and facilities in 2025",
-    },
-    {
-      subject: "Teacher-to-student ratio & vacant posts across schools",
-      short: "sanctioned vs vacant school teacher posts in our district",
-    },
-    {
-      subject: "Status of pending student scholarship disbursement",
-      short: "pending college and school scholarship payment dates and verification status",
-    },
-  ],
-  "Health and Family Welfare Department": [
-    {
-      subject: "Essential medicines stock in district civil hospital",
-      short: "hospital medicine shortage and monthly stock register details for 2025",
-    },
-    {
-      subject: "Approved doctor vacancies and emergency ward duty roster",
-      short: "district hospital sanctioned doctor posts vs actual posted doctors and duty chart",
-    },
-    {
-      subject: "Funds utilized for primary health clinic upgrade",
-      short: "clinic upgrade funds sanctioned, equipment purchased and action taken report",
-    },
-  ],
-  "Water Supply and Sanitation Department": [
-    {
-      subject: "Drinking water pipeline leakage & repair schedule",
-      short: "broken drinking water pipeline repair status and timeline in our locality",
-    },
-    {
-      subject: "Water quality TDS test report under Jal Jeevan Mission",
-      short: "drinking water quality test report and chlorination log for our district",
-    },
-    {
-      subject: "Municipal drainage cleaning & sewage maintenance log",
-      short: "drainage and sewage cleaning work schedule and inspection log",
-    },
-  ],
-  "Electricity and Power Department": [
-    {
-      subject: "Transformer replacement & frequent power cut log",
-      short: "frequent electricity power cut log and failed transformer replacement status",
-    },
-    {
-      subject: "Electricity meter audit and tariff billing breakdown",
-      short: "smart meter inspection report and tariff billing grievance action",
-    },
-    {
-      subject: "Substation load shedding schedule and feeder status",
-      short: "substation feeder maintenance log and scheduled outage hours",
-    },
-  ],
-};
-
-function runClientFallbackScan(subject, question) {
-  const full = `${subject} ${question}`.trim();
-  const suggestions = [];
-  const exemptionRisks = [];
-  let score = 100;
-  let reframedQuestion = null;
-
-  if (question.trim().length < 35) {
-    score -= 15;
-    suggestions.push(
-      "Expand your query with exact record names (e.g. tender register, sanction order, inspection report) so the PIO can locate files quickly."
-    );
-  }
-  if (!/\b(20\d{2}|fy|month|year|between|from)\b/i.test(question)) {
-    score -= 12;
-    suggestions.push("Mention a clear financial year or date range (e.g. FY 2025-26).");
-  }
-  if (/^\s*(why|how come|explain why)\b/i.test(question) || /\bwhy did\b/i.test(question)) {
-    score -= 20;
-    suggestions.push(
-      "Section 2(f) Notice: PIOs supply documented records/orders, not subjective reasons ('why')."
-    );
-    const cleaned = question
-      .replace(/^(why did|why was|why is|why are|why|explain why)\s+/i, "")
-      .replace(/\?+$/, "")
-      .trim();
-    reframedQuestion = `1. Provide certified copies of official orders, inspection memos, and file notings recorded regarding: ${cleaned || subject}.\n2. Provide sanctioned budget allocation and action-taken report for FY 2025-26.`;
-  }
-  if (/\b(army|defence|missile|classified|aadhaar|pan number|trade secret|ongoing criminal)\b/i.test(full)) {
-    score -= 18;
-    exemptionRisks.push({
-      section: "Section 8(1)",
-      risk: "High",
-      warning:
-        "Contains sensitive terms that may trigger Section 8(1) refusal (privacy, security, or active probe). Request public expenditure summaries instead.",
-    });
-    if (!reframedQuestion) {
-      reframedQuestion = `1. Provide non-exempt public expenditure summaries and compliance status reports regarding ${subject || "this matter"}.\n2. Under Section 10 Severability, sever any confidential third-party identifiers.`;
-    }
-  }
-  if (suggestions.length === 0 && exemptionRisks.length === 0) {
-    suggestions.push("Clear Section 6(1) record specification with zero Section 8/9 exemption risks detected.");
-  }
-
-  return {
-    readinessScore: Math.max(35, score),
-    status: score >= 85 ? "Strong Filing" : score >= 65 ? "Needs Minor Details" : "Exemption / Clarity Risk",
-    suggestions,
-    exemptionRisks,
-    reframedQuestion,
-  };
-}
-
-function getTodayIsoClient() {
-  const now = new Date();
-  const year = now.getFullYear();
-  const month = String(now.getMonth() + 1).padStart(2, "0");
-  const day = String(now.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
-}
+const LANGUAGES = ["English", "Hindi", "Regional Language"];
 
 export default function FileRTIPage() {
   const { data: session } = useSession();
@@ -216,7 +52,7 @@ export default function FileRTIPage() {
   );
 
   const [step, setStep] = useState(1);
-  const [departmentsList, setDepartmentsList] = useState(
+  const [departmentsList, setDepartmentsList] = useState(() =>
     ROUTING_DEPARTMENTS.map((d) => ({
       name: d.name,
       code: d.code,
@@ -226,20 +62,26 @@ export default function FileRTIPage() {
     }))
   );
 
-  // Applicant & Filing Particulars (null overrides fall back cleanly to session / today)
+  // Section 1: Applicant Info & Date
   const [fullNameInput, setFullNameInput] = useState(null);
   const [fatherName, setFatherName] = useState("");
-  const [address, setAddress] = useState("");
-  const [stateName, setStateName] = useState("Delhi");
-  const [district, setDistrict] = useState("New Delhi");
-  const [pinCode, setPinCode] = useState("");
   const [mobileNumber, setMobileNumber] = useState("");
   const [emailInput, setEmailInput] = useState(null);
   const [applicationDateInput, setApplicationDateInput] = useState(null);
 
-  // Authority, Subject & Information Required (Short -> AI Optimize -> Final)
+  // Section 2: Address Details
+  const [address, setAddress] = useState("");
+  const [stateName, setStateName] = useState("Delhi");
+  const [district, setDistrict] = useState("New Delhi");
+  const [pinCode, setPinCode] = useState("");
+
+  // Section 3: Public Authority & Routing
   const [department, setDepartment] = useState("AUTO");
   const [publicAuthorityInput, setPublicAuthorityInput] = useState(null);
+  const [governmentType, setGovernmentType] = useState("State Government");
+  const [preferredLanguage, setPreferredLanguage] = useState("English");
+
+  // Section 4: Subject & AI Query
   const [subject, setSubject] = useState("");
   const [shortDetails, setShortDetails] = useState("");
   const [questions, setQuestions] = useState("");
@@ -248,6 +90,12 @@ export default function FileRTIPage() {
   const [generating, setGenerating] = useState(false);
   const [scanning, setScanning] = useState(false);
   const [scanResult, setScanResult] = useState(null);
+
+  // Section 5: Processing Options, Evidence Upload & Submit
+  const [isLifeOrLiberty, setIsLifeOrLiberty] = useState(false);
+  const [isBplExempt, setIsBplExempt] = useState(false);
+  const [documents, setDocuments] = useState([]);
+  const [uploading, setUploading] = useState(false);
   const [formError, setFormError] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState("");
@@ -285,15 +133,23 @@ export default function FileRTIPage() {
   );
 
   const effectiveDepartment = liveRoute.department;
-  const matchedDeptInfo = departmentsList.find(
-    (d) => d.name.toLowerCase() === effectiveDepartment.toLowerCase()
+  const matchedDeptInfo = useMemo(
+    () =>
+      departmentsList.find(
+        (d) => d.name.toLowerCase() === effectiveDepartment.toLowerCase()
+      ),
+    [departmentsList, effectiveDepartment]
   );
-  const effectiveOfficer =
-    matchedDeptInfo?.primaryOfficer ||
-    liveRoute.defaultOfficer || {
-      name: "Designated Dept PIO",
-      department: effectiveDepartment,
-    };
+
+  const effectiveOfficer = useMemo(
+    () =>
+      matchedDeptInfo?.primaryOfficer ||
+      liveRoute.defaultOfficer || {
+        name: "Designated Dept PIO",
+        department: effectiveDepartment,
+      },
+    [matchedDeptInfo, liveRoute.defaultOfficer, effectiveDepartment]
+  );
 
   const suggestedPublicAuthority =
     matchedDeptInfo?.publicAuthority ||
@@ -304,59 +160,48 @@ export default function FileRTIPage() {
     publicAuthorityInput !== null ? publicAuthorityInput : suggestedPublicAuthority;
 
   const currentSuggestions =
-    SUGGESTIONS[effectiveDepartment] || SUGGESTIONS["Public Works Department"];
+    DOMAIN_SUGGESTIONS[effectiveDepartment] ||
+    DOMAIN_SUGGESTIONS["Public Works Department"];
 
-  const validateStep1 = () => {
-    if (applicantName.trim().length < 3) {
-      return "Please enter Applicant's full name (minimum 3 characters).";
-    }
-    if (address.trim().length < 5) {
-      return "Please enter your complete postal address (minimum 5 characters).";
-    }
-    if (stateName.trim().length < 2) {
-      return "Please enter or select your State.";
-    }
-    if (district.trim().length < 2) {
-      return "Please enter your District.";
-    }
-    if (!/^\d{6}$/.test(pinCode.trim())) {
-      return "Please enter a valid 6-digit PIN code.";
-    }
-    if (!/^[6-9]\d{9}$/.test(mobileNumber.trim())) {
-      return "Please enter a valid 10-digit Indian mobile number (starting with 6-9).";
-    }
-    if (
-      applicantEmail.trim() &&
-      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(applicantEmail.trim())
-    ) {
-      return "Please enter a valid email address or leave it blank.";
-    }
-    if (!applicationDate || !/^\d{4}-\d{2}-\d{2}$/.test(applicationDate)) {
-      return "Please choose the application submission date.";
-    }
-    return "";
-  };
+  const validationPayload = useMemo(
+    () => ({
+      applicantName,
+      mobileNumber,
+      applicantEmail,
+      applicationDate,
+      address,
+      stateName,
+      district,
+      pinCode,
+      effectivePublicAuthority,
+      subject,
+      shortDetails,
+      questions,
+    }),
+    [
+      applicantName,
+      mobileNumber,
+      applicantEmail,
+      applicationDate,
+      address,
+      stateName,
+      district,
+      pinCode,
+      effectivePublicAuthority,
+      subject,
+      shortDetails,
+      questions,
+    ]
+  );
 
-  const validateStep2 = () => {
-    if (effectivePublicAuthority.trim().length < 3) {
-      return "Please specify the Public Authority (government department or institution).";
-    }
-    if (subject.trim().length < 3) {
-      return "Please enter a clear Subject (short title of your RTI request).";
-    }
-    if (questions.trim().length < 10 && shortDetails.trim().length < 5) {
-      return "Please write your brief details in short and optimize with AI (or enter the Information Required).";
-    }
-    return "";
-  };
-
-  const handleOptimizeWithAI = async () => {
+  const handleOptimizeWithAI = useCallback(async () => {
     if (shortDetails.trim().length < 5 && subject.trim().length < 3) {
       setFormError(
-        "Write a Subject or short description in the box above first, then click Optimize with AI."
+        "Write a Subject or short details in the box above first, then click Optimize with AI."
       );
-      return;
+      return false;
     }
+
     setFormError("");
     setGenerating(true);
     try {
@@ -378,7 +223,9 @@ export default function FileRTIPage() {
         if (!subject.trim() && data.suggestedSubject) {
           setSubject(data.suggestedSubject);
         }
-        setAiImprovements(Array.isArray(data.improvements) ? data.improvements : []);
+        setAiImprovements(
+          Array.isArray(data.improvements) ? data.improvements : []
+        );
         setAiProviderLabel(data.provider || "AI RTI Query Optimizer");
       } else {
         const topic = shortDetails.trim() || subject.trim() || effectiveDepartment;
@@ -392,19 +239,31 @@ export default function FileRTIPage() {
         setAiProviderLabel("Section 6(1) Structured Formatter");
       }
       setScanResult(null);
+      return true;
     } catch {
       const topic = shortDetails.trim() || subject.trim() || effectiveDepartment;
       setQuestions(
-        `1. Provide certified copies of official records and sanction orders held by ${effectivePublicAuthority} regarding "${topic}".\n2. Provide expenditure breakdown and action-taken report for FY 2025-26.`
+        `1. Provide certified copies of official records held by ${effectivePublicAuthority} regarding "${topic}".\n2. Provide expenditure statement and action-taken report for FY 2025-26.`
       );
-      setAiImprovements(["Expanded brief details into formal numbered Section 6(1) queries"]);
+      setAiImprovements([
+        "Expanded brief details into formal numbered Section 6(1) queries",
+      ]);
       setAiProviderLabel("Offline Structured Formatter");
+      return true;
     } finally {
       setGenerating(false);
     }
-  };
+  }, [
+    shortDetails,
+    subject,
+    effectivePublicAuthority,
+    department,
+    effectiveDepartment,
+    district,
+    stateName,
+  ]);
 
-  const handleScanCompliance = async () => {
+  const handleScanCompliance = useCallback(async () => {
     setScanning(true);
     const subjectText = subject.trim() || `RTI regarding ${effectiveDepartment}`;
     const qText = questions.trim() || shortDetails.trim() || subjectText;
@@ -415,8 +274,7 @@ export default function FileRTIPage() {
         body: JSON.stringify({ subject: subjectText, question: qText }),
       });
       if (res.ok) {
-        const data = await res.json();
-        setScanResult(data);
+        setScanResult(await res.json());
       } else {
         setScanResult(runClientFallbackScan(subjectText, qText));
       }
@@ -425,45 +283,77 @@ export default function FileRTIPage() {
     } finally {
       setScanning(false);
     }
-  };
+  }, [subject, questions, shortDetails, effectiveDepartment]);
 
-  const handleNextStep = async () => {
+  const handleFileUpload = useCallback(async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    setUploading(true);
     setFormError("");
-    if (step === 1) {
-      const err1 = validateStep1();
-      if (err1) {
-        setFormError(err1);
+    try {
+      const formData = new FormData();
+      formData.append("file", file);
+      const res = await fetch("/api/uploads", { method: "POST", body: formData });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data?.document) {
+        setDocuments((prev) => [...prev, data.document]);
+      } else {
+        setFormError(data.error || "Unable to upload document.");
+      }
+    } catch {
+      setFormError("Upload failed. Please retry.");
+    } finally {
+      setUploading(false);
+    }
+  }, []);
+
+  const jumpToSection = useCallback(
+    (targetStep) => {
+      if (targetStep <= step) {
+        setFormError("");
+        setStep(targetStep);
         return;
       }
-      setStep(2);
+      for (let s = 1; s < targetStep; s += 1) {
+        const err = validateFilingSection(s, validationPayload);
+        if (err) {
+          setFormError(err);
+          setStep(s);
+          return;
+        }
+      }
+      setFormError("");
+      setStep(targetStep);
+    },
+    [step, validationPayload]
+  );
+
+  const handleNextStep = useCallback(async () => {
+    setFormError("");
+    if (
+      step === 4 &&
+      !questions.trim() &&
+      (shortDetails.trim().length >= 5 || subject.trim().length >= 3)
+    ) {
+      await handleOptimizeWithAI();
+    }
+    const err = validateFilingSection(step, validationPayload);
+    if (err) {
+      setFormError(err);
       return;
     }
+    setStep((s) => Math.min(5, s + 1));
+  }, [step, questions, shortDetails, subject, handleOptimizeWithAI, validationPayload]);
 
-    if (step === 2) {
-      if (!questions.trim() && (shortDetails.trim().length >= 5 || subject.trim().length >= 3)) {
-        await handleOptimizeWithAI();
-      }
-      const err2 = validateStep2();
-      if (err2) {
-        setFormError(err2);
+  const handleSubmitRTI = useCallback(async () => {
+    for (let s = 1; s <= 4; s += 1) {
+      const err = validateFilingSection(s, validationPayload);
+      if (err) {
+        setSubmitError(err);
+        setStep(s);
         return;
       }
-      setStep(3);
-    }
-  };
-
-  const handleSubmitRTI = async () => {
-    const err1 = validateStep1();
-    if (err1) {
-      setSubmitError(err1);
-      setStep(1);
-      return;
-    }
-    const err2 = validateStep2();
-    if (err2) {
-      setSubmitError(err2);
-      setStep(2);
-      return;
     }
 
     setSubmitting(true);
@@ -489,10 +379,15 @@ export default function FileRTIPage() {
           email: applicantEmail.trim(),
           publicAuthority: effectivePublicAuthority.trim(),
           department: effectiveDepartment,
+          governmentType,
+          preferredLanguage,
           subject: subject.trim(),
           shortDetails: shortDetails.trim(),
           question: finalQuestions,
           applicationDate,
+          isLifeOrLiberty,
+          isBplExempt,
+          documents,
         }),
       });
       const data = await res.json().catch(() => ({}));
@@ -509,7 +404,28 @@ export default function FileRTIPage() {
     } finally {
       setSubmitting(false);
     }
-  };
+  }, [
+    validationPayload,
+    questions,
+    effectivePublicAuthority,
+    shortDetails,
+    subject,
+    applicantName,
+    fatherName,
+    address,
+    stateName,
+    district,
+    pinCode,
+    mobileNumber,
+    applicantEmail,
+    effectiveDepartment,
+    governmentType,
+    preferredLanguage,
+    applicationDate,
+    isLifeOrLiberty,
+    isBplExempt,
+    documents,
+  ]);
 
   const formADisplayDate = applicationDate
     ? new Date(`${applicationDate}T00:00:00`).toLocaleDateString("en-IN", {
@@ -521,86 +437,53 @@ export default function FileRTIPage() {
 
   return (
     <RoleShell userRole="CITIZEN" showParliamentBg={true}>
-      <div className="space-y-6 pt-2">
+      <div className="space-y-5 pt-2">
         {/* Header */}
         <div>
           <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900">
             {t("fileRtiHeading")}
           </h1>
-          <p className="mt-1 text-xs sm:text-sm font-medium text-slate-500">
-            Fill your applicant particulars, write brief query details, and let AI optimize them into formal Section 6(1) RTI questions.
+          <p className="mt-1 inline-block rounded-lg bg-white/65 px-2.5 py-0.5 text-xs sm:text-sm font-medium text-slate-600 backdrop-blur-xs">
+            Complete the 5-section RTI filing workflow: Applicant Info, Address, Public Authority, Subject &amp; AI Query Optimization, and Review.
           </p>
         </div>
 
-        {/* 3-Step Stepper */}
-        <div className="mx-auto flex max-w-2xl items-center justify-center gap-2 sm:gap-5 py-2">
-          <button
-            type="button"
-            onClick={() => {
-              setFormError("");
-              setStep(1);
-            }}
-            className="flex items-center gap-2 cursor-pointer"
-          >
-            <div
-              className={`flex h-7 w-7 items-center justify-center rounded-full text-xs font-bold transition-all ${
-                step >= 1
-                  ? "bg-[#1D63ED] text-white shadow-xs"
-                  : "border border-slate-300 text-slate-400"
-              }`}
-            >
-              1
+        {/* 5-Section Animated Line Stepper */}
+        <div className="mx-auto flex max-w-4xl flex-wrap sm:flex-nowrap items-center justify-center gap-2 sm:gap-3 py-2">
+          {FILING_SECTIONS.map((sec, idx) => (
+            <div key={sec.id} className="flex items-center gap-2 sm:gap-3">
+              <button
+                type="button"
+                onClick={() => jumpToSection(sec.id)}
+                className="flex items-center gap-2 cursor-pointer"
+              >
+                <div
+                  className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold transition-all duration-300 ${
+                    step >= sec.id
+                      ? "bg-[#1D63ED] text-white shadow-xs"
+                      : "border border-slate-300 text-slate-400 bg-white"
+                  }`}
+                >
+                  {sec.id}
+                </div>
+                <span
+                  className={`text-xs font-semibold whitespace-nowrap transition-colors duration-300 ${
+                    step >= sec.id ? "text-slate-900" : "text-slate-500"
+                  }`}
+                >
+                  {sec.title}
+                </span>
+              </button>
+
+              {idx < FILING_SECTIONS.length - 1 && (
+                <div
+                  className={`h-0.5 w-6 sm:w-10 transition-colors duration-300 ${
+                    step >= sec.id + 1 ? "bg-[#1D63ED]" : "bg-slate-200"
+                  }`}
+                />
+              )}
             </div>
-            <span className={`text-xs font-semibold ${step >= 1 ? "text-slate-900" : "text-slate-400"}`}>
-              Applicant &amp; Date
-            </span>
-          </button>
-
-          <div className={`h-0.5 w-6 sm:w-16 transition-colors ${step >= 2 ? "bg-[#1D63ED]" : "bg-slate-200"}`} />
-
-          <button
-            type="button"
-            onClick={() => {
-              const err1 = validateStep1();
-              if (err1) {
-                setFormError(err1);
-                return;
-              }
-              setFormError("");
-              setStep(2);
-            }}
-            className="flex items-center gap-2 cursor-pointer"
-          >
-            <div
-              className={`flex h-7 w-7 items-center justify-center rounded-full text-xs font-bold transition-all ${
-                step >= 2
-                  ? "bg-[#1D63ED] text-white shadow-xs"
-                  : "border border-slate-300 text-slate-400 bg-white"
-              }`}
-            >
-              2
-            </div>
-            <span className={`text-xs font-semibold ${step >= 2 ? "text-slate-900" : "text-slate-400"}`}>
-              Authority &amp; AI Query
-            </span>
-          </button>
-
-          <div className={`h-0.5 w-6 sm:w-16 transition-colors ${step >= 3 ? "bg-[#1D63ED]" : "bg-slate-200"}`} />
-
-          <div className="flex items-center gap-2">
-            <div
-              className={`flex h-7 w-7 items-center justify-center rounded-full text-xs font-bold transition-all ${
-                step >= 3
-                  ? "bg-[#1D63ED] text-white shadow-xs"
-                  : "border border-slate-300 text-slate-400 bg-white"
-              }`}
-            >
-              3
-            </div>
-            <span className={`text-xs font-semibold ${step >= 3 ? "text-slate-900" : "text-slate-400"}`}>
-              {t("stepReview")}
-            </span>
-          </div>
+          ))}
         </div>
 
         {/* Success Confirmation State */}
@@ -621,7 +504,7 @@ export default function FileRTIPage() {
             <div className="rounded-xl border border-emerald-200 bg-white p-3.5 text-left text-xs space-y-1">
               <p className="text-slate-600">
                 <strong>Applicant:</strong> {submittedApp.citizenName}
-                {submittedApp.citizenFatherName ? ` (S/o / D/o ${submittedApp.citizenFatherName})` : ""}
+                {submittedApp.citizenFatherName ? ` (Father: ${submittedApp.citizenFatherName})` : ""}
               </p>
               <p className="text-slate-600">
                 <strong>Address:</strong> {submittedApp.citizenAddress}, {submittedApp.citizenDistrict},{" "}
@@ -682,16 +565,19 @@ export default function FileRTIPage() {
                 </div>
               )}
 
+              {/* SECTION 1: APPLICANT INFO */}
               {step === 1 && (
                 <div className="space-y-4">
-                  <div className="flex items-center gap-2 border-b border-slate-100 pb-2.5">
-                    <User className="h-4 w-4 text-[#1D63ED]" />
-                    <h2 className="text-sm font-bold text-slate-900">
-                      Applicant Particulars &amp; Communication Details
-                    </h2>
+                  <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">
+                    <div className="flex items-center gap-2">
+                      <User className="h-4 w-4 text-[#1D63ED]" />
+                      <h2 className="text-sm font-bold text-slate-900">
+                        Section 1: Applicant Info &amp; Filing Date
+                      </h2>
+                    </div>
+                    <span className="text-[11px] font-semibold text-slate-400">1 of 5</span>
                   </div>
 
-                  {/* Row 1: Applicant's Name & Father's Name */}
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                     <div>
                       <label htmlFor="rti-fullname" className="block text-xs font-bold text-slate-800 mb-1">
@@ -726,14 +612,84 @@ export default function FileRTIPage() {
                     </div>
                   </div>
 
-                  {/* Row 2: Complete Postal Address */}
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+                    <div>
+                      <label htmlFor="rti-mobile" className="block text-xs font-bold text-slate-800 mb-1">
+                        Mobile Number <span className="text-rose-500">*</span>
+                      </label>
+                      <input
+                        id="rti-mobile"
+                        type="tel"
+                        inputMode="numeric"
+                        maxLength={10}
+                        required
+                        value={mobileNumber}
+                        onChange={(e) => {
+                          setMobileNumber(e.target.value.replace(/\D/g, "").slice(0, 10));
+                          setFormError("");
+                        }}
+                        placeholder="10-digit contact number"
+                        className="w-full rounded-xl border border-slate-200/90 bg-slate-50/60 px-3 py-2.5 text-xs font-mono text-slate-900 placeholder:font-sans placeholder:text-slate-400 focus:border-blue-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-100"
+                      />
+                    </div>
+
+                    <div>
+                      <label htmlFor="rti-email" className="block text-xs font-bold text-slate-800 mb-1">
+                        Email Address <span className="font-normal text-slate-400">(If required)</span>
+                      </label>
+                      <input
+                        id="rti-email"
+                        type="email"
+                        value={applicantEmail}
+                        onChange={(e) => {
+                          setEmailInput(e.target.value);
+                          setFormError("");
+                        }}
+                        placeholder="Your email ID"
+                        className="w-full rounded-xl border border-slate-200/90 bg-slate-50/60 px-3 py-2.5 text-xs text-slate-900 placeholder:text-slate-400 focus:border-blue-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-100"
+                      />
+                    </div>
+
+                    <div>
+                      <label htmlFor="rti-date" className="block text-xs font-bold text-slate-800 mb-1">
+                        Date <span className="text-rose-500">*</span>
+                      </label>
+                      <input
+                        id="rti-date"
+                        type="date"
+                        required
+                        value={applicationDate}
+                        onChange={(e) => {
+                          setApplicationDateInput(e.target.value);
+                          setFormError("");
+                        }}
+                        className="w-full rounded-xl border border-slate-200/90 bg-slate-50/60 px-3 py-2.5 text-xs text-slate-900 focus:border-blue-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-100"
+                      />
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* SECTION 2: ADDRESS DETAILS */}
+              {step === 2 && (
+                <div className="space-y-4">
+                  <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">
+                    <div className="flex items-center gap-2">
+                      <MapPin className="h-4 w-4 text-[#1D63ED]" />
+                      <h2 className="text-sm font-bold text-slate-900">
+                        Section 2: Complete Postal Address &amp; PIN
+                      </h2>
+                    </div>
+                    <span className="text-[11px] font-semibold text-slate-400">2 of 5</span>
+                  </div>
+
                   <div>
                     <label htmlFor="rti-address" className="block text-xs font-bold text-slate-800 mb-1">
                       Address <span className="text-rose-500">*</span>
                     </label>
                     <textarea
                       id="rti-address"
-                      rows={2}
+                      rows={3}
                       required
                       value={address}
                       onChange={(e) => {
@@ -745,7 +701,6 @@ export default function FileRTIPage() {
                     />
                   </div>
 
-                  {/* Row 3: State, District & PIN code */}
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
                     <div>
                       <label htmlFor="rti-state" className="block text-xs font-bold text-slate-800 mb-1">
@@ -808,71 +763,22 @@ export default function FileRTIPage() {
                       />
                     </div>
                   </div>
-
-                  {/* Row 4: Mobile number, Email address, Application Date */}
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
-                    <div>
-                      <label htmlFor="rti-mobile" className="block text-xs font-bold text-slate-800 mb-1">
-                        Mobile Number <span className="text-rose-500">*</span>
-                      </label>
-                      <input
-                        id="rti-mobile"
-                        type="tel"
-                        inputMode="numeric"
-                        maxLength={10}
-                        required
-                        value={mobileNumber}
-                        onChange={(e) => {
-                          setMobileNumber(e.target.value.replace(/\D/g, "").slice(0, 10));
-                          setFormError("");
-                        }}
-                        placeholder="10-digit contact number"
-                        className="w-full rounded-xl border border-slate-200/90 bg-slate-50/60 px-3 py-2.5 text-xs font-mono text-slate-900 placeholder:font-sans placeholder:text-slate-400 focus:border-blue-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-100"
-                      />
-                    </div>
-
-                    <div>
-                      <label htmlFor="rti-email" className="block text-xs font-bold text-slate-800 mb-1">
-                        Email Address <span className="font-normal text-slate-400">(If required)</span>
-                      </label>
-                      <input
-                        id="rti-email"
-                        type="email"
-                        value={applicantEmail}
-                        onChange={(e) => {
-                          setEmailInput(e.target.value);
-                          setFormError("");
-                        }}
-                        placeholder="Your email ID"
-                        className="w-full rounded-xl border border-slate-200/90 bg-slate-50/60 px-3 py-2.5 text-xs text-slate-900 placeholder:text-slate-400 focus:border-blue-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-100"
-                      />
-                    </div>
-
-                    <div>
-                      <label htmlFor="rti-date" className="block text-xs font-bold text-slate-800 mb-1">
-                        Date <span className="text-rose-500">*</span>
-                      </label>
-                      <div className="relative">
-                        <input
-                          id="rti-date"
-                          type="date"
-                          required
-                          value={applicationDate}
-                          onChange={(e) => {
-                            setApplicationDateInput(e.target.value);
-                            setFormError("");
-                          }}
-                          className="w-full rounded-xl border border-slate-200/90 bg-slate-50/60 px-3 py-2.5 text-xs text-slate-900 focus:border-blue-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-100"
-                        />
-                      </div>
-                    </div>
-                  </div>
                 </div>
               )}
 
-              {step === 2 && (
+              {/* SECTION 3: PUBLIC AUTHORITY & JURISDICTION */}
+              {step === 3 && (
                 <div className="space-y-4">
-                  {/* Department Selector & Public Authority */}
+                  <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">
+                    <div className="flex items-center gap-2">
+                      <Building2 className="h-4 w-4 text-[#1D63ED]" />
+                      <h2 className="text-sm font-bold text-slate-900">
+                        Section 3: Public Authority &amp; Department Lock
+                      </h2>
+                    </div>
+                    <span className="text-[11px] font-semibold text-slate-400">3 of 5</span>
+                  </div>
+
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                     <div>
                       <label htmlFor="rti-department" className="block text-xs font-bold text-slate-800 mb-1.5">
@@ -901,6 +807,23 @@ export default function FileRTIPage() {
                     </div>
 
                     <div>
+                      <label htmlFor="rti-govtype" className="block text-xs font-bold text-slate-800 mb-1.5">
+                        Government Level
+                      </label>
+                      <select
+                        id="rti-govtype"
+                        value={governmentType}
+                        onChange={(e) => setGovernmentType(e.target.value)}
+                        className="w-full rounded-xl border border-slate-200/90 bg-slate-50/60 px-3.5 py-2.5 text-xs font-medium text-slate-800 focus:border-blue-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-100"
+                      >
+                        <option value="State Government">State Government</option>
+                        <option value="Central Government">Central Government</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+                    <div className="sm:col-span-2">
                       <label htmlFor="rti-public-authority" className="block text-xs font-bold text-slate-800 mb-1.5">
                         Public Authority <span className="text-rose-500">*</span>
                       </label>
@@ -917,9 +840,57 @@ export default function FileRTIPage() {
                         className="w-full rounded-xl border border-slate-200/90 bg-slate-50/60 px-3 py-2.5 text-xs text-slate-900 placeholder:text-slate-400 focus:border-blue-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-100"
                       />
                     </div>
+
+                    <div>
+                      <label htmlFor="rti-language" className="block text-xs font-bold text-slate-800 mb-1.5">
+                        Preferred Language
+                      </label>
+                      <select
+                        id="rti-language"
+                        value={preferredLanguage}
+                        onChange={(e) => setPreferredLanguage(e.target.value)}
+                        className="w-full rounded-xl border border-slate-200/90 bg-slate-50/60 px-3.5 py-2.5 text-xs font-medium text-slate-800 focus:border-blue-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-100"
+                      >
+                        {LANGUAGES.map((l) => (
+                          <option key={l} value={l}>
+                            {l}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
                   </div>
 
-                  {/* Subject */}
+                  {/* Live Word-to-Officer Routing Preview */}
+                  <div className="rounded-xl border border-blue-200 bg-blue-50/70 px-3.5 py-3 text-xs text-[#102A43]">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 font-bold">
+                        <UserCheck className="h-3.5 w-3.5 text-[#2563EB]" />
+                        Target Jurisdiction: {effectiveDepartment}
+                      </span>
+                      <span className="rounded-full bg-white border border-slate-200 px-2.5 py-0.5 text-[10.5px] font-semibold text-emerald-700">
+                        PIO: {effectiveOfficer.name}
+                      </span>
+                    </div>
+                    <p className="mt-1 text-[11px] text-slate-600">
+                      Words entered in Section 4 (like &apos;road&apos;, &apos;school&apos;, &apos;medicine&apos;, &apos;water&apos;, or &apos;electricity&apos;) automatically lock this RTI exclusively to that department&apos;s designated PIO.
+                    </p>
+                  </div>
+                </div>
+              )}
+
+              {/* SECTION 4: SUBJECT & AI-OPTIMIZED INFORMATION REQUIRED */}
+              {step === 4 && (
+                <div className="space-y-4">
+                  <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">
+                    <div className="flex items-center gap-2">
+                      <Sparkles className="h-4 w-4 text-[#1D63ED]" />
+                      <h2 className="text-sm font-bold text-slate-900">
+                        Section 4: Subject &amp; AI Query Optimization
+                      </h2>
+                    </div>
+                    <span className="text-[11px] font-semibold text-slate-400">4 of 5</span>
+                  </div>
+
                   <div>
                     <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
                       <label htmlFor="rti-subject" className="text-xs font-bold text-slate-800">
@@ -951,7 +922,7 @@ export default function FileRTIPage() {
                     />
                   </div>
 
-                  {/* Step 2A: First write details in short */}
+                  {/* Step A: First write details in short */}
                   <div className="rounded-xl border border-indigo-200/80 bg-indigo-50/35 p-3.5 space-y-2.5">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <label htmlFor="rti-short-details" className="text-xs font-bold text-[#102A43]">
@@ -1001,7 +972,7 @@ export default function FileRTIPage() {
                     </div>
                   </div>
 
-                  {/* Live Word-to-Officer Routing Preview */}
+                  {/* Live Word-to-Officer Lock Badge */}
                   <div
                     className={`rounded-xl border px-3.5 py-2.5 text-xs ${
                       liveRoute.matchedBy === "keyword"
@@ -1027,7 +998,7 @@ export default function FileRTIPage() {
                     </p>
                   </div>
 
-                  {/* Step 2B: Final AI-Optimized Information Required */}
+                  {/* Step B: Final AI-Optimized Information Required */}
                   <div className="space-y-2">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <label htmlFor="rti-questions" className="text-xs font-bold text-slate-800">
@@ -1054,7 +1025,7 @@ export default function FileRTIPage() {
 
                     <textarea
                       id="rti-questions"
-                      rows={6}
+                      rows={5}
                       value={questions}
                       onChange={(e) => {
                         setQuestions(e.target.value);
@@ -1066,7 +1037,6 @@ export default function FileRTIPage() {
                     />
                   </div>
 
-                  {/* Compliance Scanner */}
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <button
                       type="button"
@@ -1147,14 +1117,98 @@ export default function FileRTIPage() {
                 </div>
               )}
 
-              {step === 3 && (
+              {/* SECTION 5: SUPPORTING EVIDENCE, FEE PROVISOS & FINAL REVIEW */}
+              {step === 5 && (
                 <div className="space-y-4">
-                  {/* Applicant Details Card */}
+                  <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">
+                    <div className="flex items-center gap-2">
+                      <ShieldCheck className="h-4 w-4 text-[#1D63ED]" />
+                      <h2 className="text-sm font-bold text-slate-900">
+                        Section 5: Options, Evidence &amp; Final Review
+                      </h2>
+                    </div>
+                    <span className="text-[11px] font-semibold text-slate-400">5 of 5</span>
+                  </div>
+
+                  {/* Statutory Options & Document Upload */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                    <label className="flex items-start gap-2.5 rounded-xl border border-slate-200 bg-slate-50/70 p-3 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={isLifeOrLiberty}
+                        onChange={(e) => setIsLifeOrLiberty(e.target.checked)}
+                        className="mt-0.5 rounded border-slate-300 text-[#1D63ED]"
+                      />
+                      <span>
+                        <strong className="block text-slate-900">48h Life &amp; Liberty (Sec 7(1))</strong>
+                        <span className="text-[11px] text-slate-500">Expedited 48-hour SLA proviso</span>
+                      </span>
+                    </label>
+
+                    <label className="flex items-start gap-2.5 rounded-xl border border-slate-200 bg-slate-50/70 p-3 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={isBplExempt}
+                        onChange={(e) => setIsBplExempt(e.target.checked)}
+                        className="mt-0.5 rounded border-slate-300 text-[#1D63ED]"
+                      />
+                      <span>
+                        <strong className="block text-slate-900">BPL Fee Exemption (₹0)</strong>
+                        <span className="text-[11px] text-slate-500">Waive standard ₹10 RTI portal fee</span>
+                      </span>
+                    </label>
+                  </div>
+
+                  <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50/60 p-3 text-xs">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-semibold text-slate-700">
+                        Supporting Document (Optional — PDF, DOCX, JPG, PNG max 5MB)
+                      </span>
+                      <label className="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-white px-3 py-1.5 text-[11px] font-bold text-[#1D63ED] cursor-pointer hover:bg-blue-50">
+                        {uploading ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        ) : (
+                          <UploadCloud className="h-3.5 w-3.5" />
+                        )}
+                        <span>{uploading ? "Uploading..." : "Attach File"}</span>
+                        <input
+                          type="file"
+                          className="hidden"
+                          accept=".pdf,.doc,.docx,.jpg,.jpeg,.png"
+                          onChange={handleFileUpload}
+                        />
+                      </label>
+                    </div>
+                    {documents.length > 0 && (
+                      <ul className="mt-2 space-y-1">
+                        {documents.map((doc) => (
+                          <li
+                            key={doc.id}
+                            className="flex items-center justify-between rounded-lg bg-white px-2.5 py-1.5 border border-slate-200"
+                          >
+                            <span className="truncate font-medium text-slate-700">{doc.fileName}</span>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setDocuments((prev) => prev.filter((d) => d.id !== doc.id))
+                              }
+                              className="text-rose-500 hover:text-rose-700 p-0.5"
+                              aria-label="Remove attachment"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+
+                  {/* Verified Summary of Applicant + Address */}
                   <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 space-y-2 text-xs text-slate-700">
                     <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-slate-200">
                       <span className="inline-flex items-center gap-1.5 font-bold text-slate-900">
                         <MapPin className="h-3.5 w-3.5 text-[#1D63ED]" />
-                        Applicant &amp; Filing Particulars
+                        Applicant &amp; Communication Summary
                       </span>
                       <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-500">
                         <Calendar className="h-3 w-3" />
@@ -1197,10 +1251,11 @@ export default function FileRTIPage() {
                       </button>
                     </div>
                     <div className="text-xs text-slate-600">
-                      <strong>Public Authority:</strong> {effectivePublicAuthority}
+                      <strong>Public Authority:</strong> {effectivePublicAuthority} ({governmentType})
                     </div>
                     <div className="text-xs text-slate-600">
-                      <strong>Locked Department:</strong> {effectiveDepartment}
+                      <strong>Locked Department:</strong> {effectiveDepartment} &bull;{" "}
+                      <strong>Language:</strong> {preferredLanguage}
                     </div>
                     <div className="text-xs text-slate-600">
                       <strong>Assigned Exclusive PIO:</strong>{" "}
@@ -1245,14 +1300,14 @@ export default function FileRTIPage() {
                   <ArrowLeft className="h-3.5 w-3.5" /> Back
                 </button>
 
-                {step < 3 ? (
+                {step < 5 ? (
                   <button
                     type="button"
                     onClick={handleNextStep}
                     disabled={generating}
                     className="inline-flex items-center gap-1.5 rounded-xl bg-[#1D63ED] px-4 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-blue-700 disabled:opacity-60"
                   >
-                    <span>{step === 1 ? "Next: Authority & Query" : "Next: Review & Submit"}</span>
+                    <span>Next: {FILING_SECTIONS[step].title}</span>
                     <ArrowRight className="h-3.5 w-3.5" />
                   </button>
                 ) : (
@@ -1302,8 +1357,8 @@ export default function FileRTIPage() {
                         setSubject(sug.subject);
                         setShortDetails(sug.short);
                         setFormError("");
-                        if (step === 1) {
-                          setStep(2);
+                        if (step < 4) {
+                          setStep(4);
                         }
                       }}
                     >

@@ -71,6 +71,7 @@ export const quickRtiSubmissionSchema = z.object({
   declarationConfirmed: z.boolean().optional(),
   isLifeOrLiberty: z.boolean().optional(),
   isBplExempt: z.boolean().optional(),
+  documents: z.array(z.any()).optional(),
 });
 
 export const appealSubmissionSchema = z.object({
